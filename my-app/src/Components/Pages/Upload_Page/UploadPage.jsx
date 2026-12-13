@@ -481,6 +481,7 @@ const UploadPage = () => {
               clearChat={clearChat}
               isTyping={isTyping}
               documentId={resolveDocId(currentDoc)}
+              documentName={currentDoc?.name}
             />
           </div>
         )}

@@ -10,6 +10,7 @@ from werkzeug.exceptions import HTTPException
 from config import ALLOWED_ORIGINS, MAX_CONTENT_LENGTH, FLASK_DEBUG, MAX_UPLOAD_SIZE_MB
 from routes.document_routes import document_bp
 from routes.ask_routes import ask_bp
+from features.tutor import tutor_bp
 
 # ====== LOGGING ======
 logging.basicConfig(
@@ -30,6 +31,7 @@ CORS(app, resources={r"/*": {"origins": ALLOWED_ORIGINS}}, supports_credentials=
 # ====== BLUEPRINTS ======
 app.register_blueprint(document_bp)
 app.register_blueprint(ask_bp)
+app.register_blueprint(tutor_bp)
 from features.table_edit import table_edit_bp
 app.register_blueprint(table_edit_bp)
 

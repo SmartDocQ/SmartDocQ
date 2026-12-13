@@ -4,6 +4,7 @@ const Chat = require("../models/Chat");
 const Document = require("../models/Document");
 const { verifyToken, ensureActive } = require("../middlewares/auth");
 const { verifyCsrf } = require("../middlewares/csrf");
+const logger = require("../lib/logger");
 const fetch = require("node-fetch");
 const PDFDocument = require("pdfkit");
 
@@ -11,11 +12,21 @@ const rateLimit = require("express-rate-limit");
 
 // Config: Flask endpoint for ask
 const FLASK_ASK_URL = process.env.FLASK_ASK_URL || "http://localhost:5001/api/document/ask";
+const FLASK_TUTOR_URL = process.env.FLASK_TUTOR_URL || "http://localhost:5001/api/document/tutor";
 
 const askLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 60,
   message: { message: "Too many chat messages. Please try again after a minute." },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.userId
+});
+
+const tutorLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 12,
+  message: { message: "Tutor limit reached. Please wait a minute before asking again." },
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => req.userId
@@ -103,6 +114,37 @@ router.post("/:documentId/message", verifyToken, ensureActive, verifyCsrf, askLi
     res.json({ messages: chat.messages, appended: [userMsg, asstMsg] });
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+// Generate a document-grounded whiteboard lesson for the authenticated document owner.
+router.post("/:documentId/tutor", verifyToken, ensureActive, verifyCsrf, tutorLimiter, async (req, res) => {
+  try {
+    const { documentId } = req.params;
+    const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+    if (question.length > 500) return res.status(400).json({ message: "Question must be 500 characters or fewer" });
+
+    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    if (!doc) return res.status(404).json({ message: "Document not found" });
+
+    const resp = await fetch(FLASK_TUTOR_URL, {
+      method: "POST",
+      timeout: 45000,
+      headers: {
+        "Content-Type": "application/json",
+        "x-service-token": process.env.SERVICE_TOKEN,
+        "x-user-id": req.userId
+      },
+      body: JSON.stringify({ doc_id: doc.doc_id, question })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      return res.status(resp.status).json({ message: data.error || "Tutor could not generate a lesson" });
+    }
+    return res.json(data);
+  } catch (err) {
+    logger.error({ err, documentId: req.params.documentId }, "Tutor request failed");
+    return res.status(502).json({ message: "Tutor service is temporarily unavailable" });
   }
 });
 

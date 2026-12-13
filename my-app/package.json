@@ -28,6 +28,7 @@
     "react-router-dom": "^7.7.1",
     "react-scripts": "5.0.1",
     "recharts": "^3.2.1",
+    "smartdoc": "file:..",
     "tailwind-variants": "^2.0.1",
     "three": "^0.183.2",
     "web-vitals": "^2.1.4"
