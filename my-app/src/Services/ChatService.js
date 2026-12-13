@@ -45,6 +45,16 @@ export async function sendChatMessage(docId, text) {
   return handleJsonResponse(res, "Failed to send chat message");
 }
 
+export async function requestTutorLesson(docId, question = "") {
+  requireId(docId, "start live tutor");
+  const res = await authFetch(`/api/chat/${docId}/tutor`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question: String(question).trim() }),
+  });
+  return handleJsonResponse(res, "Tutor request failed");
+}
+
 export async function deleteChatHistory(docId) {
   requireId(docId, "delete chat history");
 

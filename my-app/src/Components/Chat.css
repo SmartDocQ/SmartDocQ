@@ -18,6 +18,30 @@
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.live-tutor-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 1px solid rgba(214, 185, 142, 0.42);
+  border-radius: 9px;
+  padding: 0 11px;
+  color: #e8c99e;
+  background: rgba(214, 185, 142, 0.09);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.live-tutor-open-btn:hover:not(:disabled) {
+  border-color: rgba(214, 185, 142, 0.8);
+  background: rgba(214, 185, 142, 0.17);
+}
+
+.live-tutor-open-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
 .quiz-open-btn {
   padding: 8px 12px;
   font-weight: 500;

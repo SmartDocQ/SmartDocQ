@@ -5,6 +5,7 @@ import display from "../Animations/Chat-D.json"
 import { useToast } from "./Toast/ToastContext";
 import Quiz from "./Quiz";
 import Flashcard from "./Flashcard";
+import LiveTutor from "./LiveTutor";
 import { apiUrl, apiFetch } from "../config";
 import whatsappIcon from "../Animations/whatsapp-svgrepo-com.svg";
 import twitterIcon from "../Animations/twitter-color-svgrepo-com.svg";
@@ -18,13 +19,14 @@ const TypingIndicator = () => (
   </div>
 );
 
-const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, isTyping, documentId }) => {
+const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, isTyping, documentId, documentName }) => {
   const { showToast } = useToast();
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
   const [feedbackMap, setFeedbackMap] = useState({}); // { [messageKey]: 'up' | 'down' }
   const [showQuiz, setShowQuiz] = useState(false);
   const [showFlashcards, setShowFlashcards] = useState(false);
+  const [showTutor, setShowTutor] = useState(false);
   // Sync feedbackMap from persisted ratings in chat
   useEffect(() => {
     const next = {};
@@ -173,6 +175,15 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
       <div className="chat-header">
         <h2>Chat</h2>
         <div className="chat-actions">
+          <button
+            className="quiz-open-btn"
+            type="button"
+            onClick={() => setShowTutor(true)}
+            title="Explain this document with a narrated whiteboard lesson"
+            disabled={!documentId}
+          >
+            <span aria-hidden="true">✎</span> Live Tutor
+          </button>
           <button
             className="quiz-open-btn"
             onClick={() => setShowQuiz(true)}
@@ -333,6 +344,13 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
         <Flashcard
           docId={documentId}
           onClose={() => setShowFlashcards(false)}
+        />
+      )}
+      {showTutor && documentId && (
+        <LiveTutor
+          documentId={documentId}
+          documentName={documentName}
+          onClose={() => setShowTutor(false)}
         />
       )}
     </div>
