@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useLocation, Link } from "react-router-dom";
 import "./HelpCenter.css";
 
@@ -131,6 +131,8 @@ const FAQS = [
 export default function HelpCenter() {
   const location = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeId, setActiveId] = useState("getting-started");
+  const mobileTocRef = useRef(null);
 
   useEffect(() => {
     if (!location.hash) {
@@ -142,11 +144,14 @@ export default function HelpCenter() {
   // Smoothly scroll to section when hash is present
   useEffect(() => {
     if (!location.hash) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const el = document.querySelector(location.hash);
     if (el) {
       setTimeout(() => {
-        const y = el.getBoundingClientRect().top + window.pageYOffset - 160;
-        window.scrollTo({ top: y, behavior: "smooth" });
+        const y = el.getBoundingClientRect().top + window.pageYOffset - 104;
+        window.scrollTo({ top: y, behavior: prefersReduced ? "auto" : "smooth" });
       }, 100);
     }
   }, [location]);
@@ -167,23 +172,57 @@ export default function HelpCenter() {
     return faq.q.toLowerCase().includes(query) || faq.a.toLowerCase().includes(query);
   });
 
+  useEffect(() => {
+    const ids = [...HELP_SECTIONS.map((s) => s.id), "faq"];
+    const elements = ids.map((id) => document.getElementById(id)).filter(Boolean);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setActiveId(entry.target.id);
+          }
+        });
+      },
+      { rootMargin: "-110px 0px -65% 0px", threshold: 0 }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [filteredSections.length, filteredFaqs.length]);
+
+  const handleTocClick = (e, id, closeMobile = false) => {
+    e.preventDefault();
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const y = el.getBoundingClientRect().top + window.pageYOffset - 104;
+    window.scrollTo({ top: y, behavior: prefersReduced ? "auto" : "smooth" });
+    setActiveId(id);
+    if (closeMobile && mobileTocRef.current) {
+      mobileTocRef.current.open = false;
+    }
+  };
+
   return (
     <div className="help-center-page">
-      <div className="hc-glow-bg" aria-hidden="true" />
       <div className="help-center-container">
         
         {/* Hero Area */}
         <header className="hc-hero-section">
-          <nav className="breadcrumb-nav" style={{ marginBottom: "16px", fontSize: "0.9rem", color: "rgba(255,255,255,0.7)" }}>
-            <Link to="/" style={{ color: "#00f2fe", textDecoration: "none" }}>← Back to Home</Link>
+          <nav className="hc-breadcrumb-nav" aria-label="Breadcrumb">
+            <Link to="/" className="hc-breadcrumb-link">← Back to Home</Link>
           </nav>
           <h1 className="hc-hero-title">Help Center</h1>
           <p className="hc-hero-subtitle">Search documentation, quick-start guides, security compliance details, and FAQs.</p>
           
-          {/* Glowing Search Bar */}
+          {/* Search Bar */}
           <div className="hc-search-wrapper">
             <div className="hc-search-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
@@ -194,6 +233,7 @@ export default function HelpCenter() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="hc-search-input"
+              aria-label="Search documentation, compliance rules, and FAQs"
             />
             {searchQuery && (
               <button className="hc-search-clear" onClick={() => setSearchQuery("")} aria-label="Clear search">
@@ -201,33 +241,65 @@ export default function HelpCenter() {
               </button>
             )}
           </div>
+          <div className="hc-hero-divider" />
         </header>
+
+        {/* Mobile / Tablet Collapsible Contents */}
+        <details className="hc-toc-mobile" ref={mobileTocRef}>
+          <summary className="hc-toc-mobile-summary">Categories</summary>
+          <nav aria-label="Help categories">
+            <ul className="hc-toc-list">
+              {HELP_SECTIONS.map((section) => (
+                <li key={section.id}>
+                  <a
+                    href={`#${section.id}`}
+                    className={`hc-nav-link ${activeId === section.id ? "active" : ""}`}
+                    onClick={(e) => handleTocClick(e, section.id, true)}
+                  >
+                    {section.title}
+                  </a>
+                </li>
+              ))}
+              <li>
+                <a
+                  href="#faq"
+                  className={`hc-nav-link ${activeId === "faq" ? "active" : ""}`}
+                  onClick={(e) => handleTocClick(e, "faq", true)}
+                >
+                  FAQ
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </details>
 
         <div className="hc-layout-grid">
           {/* Left Column: Sidebar Sticky Nav */}
           <aside className="hc-sidebar">
             <nav className="hc-nav-vertical" aria-label="Help categories">
               <span className="hc-nav-header">CATEGORIES</span>
-              {HELP_SECTIONS.map((section) => (
-                <a 
-                  key={section.id} 
-                  href={`#${section.id}`}
-                  className="hc-nav-link"
-                >
-                  <span className="hc-nav-link-icon">{section.icon}</span>
-                  <span className="hc-nav-link-label">{section.title}</span>
-                </a>
-              ))}
-              <a href="#faq" className="hc-nav-link">
-                <span className="hc-nav-link-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                    <line x1="12" y1="17" x2="12.01" y2="17" />
-                  </svg>
-                </span>
-                <span className="hc-nav-link-label">FAQ</span>
-              </a>
+              <ul className="hc-toc-list">
+                {HELP_SECTIONS.map((section) => (
+                  <li key={section.id}>
+                    <a 
+                      href={`#${section.id}`}
+                      className={`hc-nav-link ${activeId === section.id ? "active" : ""}`}
+                      onClick={(e) => handleTocClick(e, section.id)}
+                    >
+                      {section.title}
+                    </a>
+                  </li>
+                ))}
+                <li>
+                  <a
+                    href="#faq"
+                    className={`hc-nav-link ${activeId === "faq" ? "active" : ""}`}
+                    onClick={(e) => handleTocClick(e, "faq")}
+                  >
+                    FAQ
+                  </a>
+                </li>
+              </ul>
             </nav>
           </aside>
 
@@ -235,9 +307,6 @@ export default function HelpCenter() {
           <main className="hc-content-area">
             {filteredSections.map((section) => (
               <section key={section.id} id={section.id} className="hc-card-section">
-                <div className="hc-card-backing-glow" aria-hidden="true" />
-                <div className="hc-card-border-glow" aria-hidden="true" />
-                
                 <div className="hc-card-header">
                   <div className="hc-card-icon">{section.icon}</div>
                   <h2 className="hc-card-title">{section.title}</h2>
@@ -260,9 +329,6 @@ export default function HelpCenter() {
             {/* FAQs Section */}
             {filteredFaqs.length > 0 && (
               <section id="faq" className="hc-card-section hc-faq-section">
-                <div className="hc-card-backing-glow" aria-hidden="true" />
-                <div className="hc-card-border-glow" aria-hidden="true" />
-
                 <div className="hc-card-header">
                   <div className="hc-card-icon">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -295,9 +361,6 @@ export default function HelpCenter() {
 
             {/* Legal Links Card */}
             <section className="hc-card-section hc-legal-links-card">
-              <div className="hc-card-backing-glow" aria-hidden="true" />
-              <div className="hc-card-border-glow" aria-hidden="true" />
-              
               <div className="hc-card-header">
                 <div className="hc-card-icon">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

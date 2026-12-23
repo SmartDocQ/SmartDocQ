@@ -13,9 +13,9 @@
 /* Stepper tabs */
 .sim-stepper {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   justify-content: space-between;
-  border-bottom: 1px solid oklch(18% 0.015 250);
+  border-bottom: 1px solid rgba(241, 240, 235, 0.14);
   padding-bottom: 8px;
   width: 100%;
 }
@@ -26,18 +26,26 @@
   padding: 8px 12px;
   cursor: default;
   position: relative;
-  color: oklch(50% 0.01 250);
+  color: #A8A6A0;
   font-family: 'DM Mono', monospace;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 500;
   flex: 1;
   text-align: center;
+  white-space: nowrap;
   outline: none;
+  transition: color 0.2s ease;
+}
+
+.sim-step-btn:focus-visible {
+  outline: 2px solid #7F9C93;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .sim-step-btn.active {
-  color: oklch(76% 0.15 245);
-  font-weight: 700;
+  color: #F1F0EB;
+  font-weight: 600;
 }
 
 .sim-step-progress-line {
@@ -46,19 +54,18 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: oklch(76% 0.15 245);
-  box-shadow: 0 0 8px rgba(121, 134, 203, 0.4);
+  background: #7F9C93;
 }
 
 /* Browser Mockup Window */
 .sim-browser-window {
   background: oklch(11% 0.015 250);
-  border: 1px solid oklch(18% 0.015 250);
+  border: 1px solid rgba(241, 240, 235, 0.16);
   border-radius: 16px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 28px 64px -12px rgba(0, 0, 0, 0.85);
   aspect-ratio: 16 / 10.6;
   width: 100%;
 }
@@ -1321,18 +1328,59 @@
 }
 
 /* ============================================================================
-   SIDE-BY-SIDE SIDEBAR LAYOUT (MOCKUP ON LEFT, STEPS ON RIGHT)
+   SIDE-BY-SIDE SIDEBAR LAYOUT (MOCKUP ON LEFT, OPEN STEPS ON RIGHT)
    ============================================================================ */
+.how-to-use,
+.how-to-use *,
+.simple-header-wrap,
+.simple-header-wrap * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+.simple-header-wrap .premium-section-header {
+  color: #F1F0EB;
+  margin-bottom: 0;
+  white-space: nowrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.simple-header-wrap .premium-section-header * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.simple-header-wrap .howto-serif-word {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 0.92em;
+  letter-spacing: -0.015em;
+  color: #A9A59A;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #7F9C93;
+}
+
+.simple-header-wrap .standard-accent-word,
+.simple-header-wrap .standard-accent-word .title-char {
+  color: #F1F0EB !important;
+}
+
 .howto-container {
   max-width: 1350px;
   margin: 0 auto;
   display: flex;
   flex-direction: row;
   justify-content: space-between;
-  align-items: center;
-  gap: clamp(24px, 4vw, 48px);
+  align-items: stretch;
+  gap: clamp(24px, 4vw, 56px);
   padding: 0 24px;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .simulation-section {
@@ -1346,121 +1394,60 @@
   flex: 0 1 30%;
   display: flex;
   flex-direction: column;
-  gap: 32px; /* preserved spacing between cards */
-  justify-content: center;
+  justify-content: space-between;
+  padding-top: 61px; /* Aligns first block with top of simulator window */
   min-width: 280px;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .sim-vertical-step-card {
   width: 100%;
-  background: rgba(10, 10, 12, 0.45); /* frosted dark glass base */
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
-  border: 1px solid rgba(255, 255, 255, 0.02);
-  border-radius: 16px;
-  padding: 20px 24px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(241, 240, 235, 0.1);
+  border-radius: 0;
+  padding: 22px 0;
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   text-align: left;
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  overflow: hidden;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
-  opacity: 0.4;
-}
-
-.sim-vertical-step-card:hover {
-  opacity: 0.7;
-  background: rgba(10, 10, 12, 0.65);
-  border-color: rgba(255, 255, 255, 0.05);
-}
-
-.sim-vertical-step-card.active {
-  opacity: 1;
-  transform: translateY(-2px);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-}
-
-.sim-vertical-step-card .sim-card-active-glow {
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-
-.sim-vertical-step-card.active .sim-card-active-glow {
+  box-shadow: none;
   opacity: 1;
 }
 
-.sim-vertical-step-card.blue-theme.active {
-  background: rgba(6, 182, 212, 0.04); /* subtle cyan glass tint */
-  border: 1px solid rgba(6, 182, 212, 0.35);
-  box-shadow: 0 8px 32px 0 rgba(6, 182, 212, 0.05), 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-.sim-vertical-step-card.blue-theme .sim-step-num {
-  color: #06b6d4;
-}
-.sim-vertical-step-card.blue-theme .sim-card-active-glow {
-  background: linear-gradient(90deg, #06b6d4 0%, #3b82f6 100%);
-  box-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+.sim-vertical-step-card:first-child {
+  padding-top: 0;
 }
 
-.sim-vertical-step-card.green-theme.active {
-  background: rgba(16, 185, 129, 0.04); /* subtle emerald glass tint */
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  box-shadow: 0 8px 32px 0 rgba(16, 185, 129, 0.05), 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-.sim-vertical-step-card.green-theme .sim-step-num {
-  color: #10b981;
-}
-.sim-vertical-step-card.green-theme .sim-card-active-glow {
-  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
-}
-
-.sim-vertical-step-card.purple-theme.active {
-  background: rgba(139, 92, 246, 0.04); /* subtle violet glass tint */
-  border: 1px solid rgba(139, 92, 246, 0.35);
-  box-shadow: 0 8px 32px 0 rgba(139, 92, 246, 0.05), 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-.sim-vertical-step-card.purple-theme .sim-step-num {
-  color: #8b5cf6;
-}
-.sim-vertical-step-card.purple-theme .sim-card-active-glow {
-  background: linear-gradient(90deg, #8b5cf6 0%, #6d28d9 100%);
-  box-shadow: 0 0 10px rgba(139, 92, 246, 0.5);
+.sim-vertical-step-card:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .sim-step-num {
   font-family: 'DM Mono', monospace;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: oklch(45% 0.01 250);
-  letter-spacing: 0.1em;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #7F9C93;
+  letter-spacing: 0.12em;
 }
 
 .sim-step-title {
   font-family: 'Outfit', sans-serif;
-  font-size: 1rem;
-  font-weight: 700;
-  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #F1F0EB;
   margin: 0;
 }
 
 .sim-step-desc {
   font-family: 'Inter', sans-serif;
-  font-size: 0.78rem;
-  color: #9ca3af;
-  line-height: 1.45;
+  font-size: 0.875rem;
+  color: #B4B2AC;
+  line-height: 1.55;
   margin: 0;
-}
-
-.sim-card-active-glow {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
 }
 
 /* ============================================================================
@@ -1550,15 +1537,172 @@
   .sim-vertical-steps {
     flex: 1 1 100%;
     max-width: 880px;
-    flex-direction: row;
-    gap: 24px;
-    align-items: stretch;
+    flex-direction: column;
+    padding-top: 0;
+    gap: 0;
     margin: 0 auto;
   }
 }
 
-@media (max-width: 900px) and (min-width: 769px) {
-  .sim-vertical-step-card {
-    padding: 20px 16px !important;
+@media (max-width: 768px) {
+  .sim-stepper {
+    overflow-x: auto;
+    justify-content: flex-start;
+    gap: 20px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
+
+  .sim-stepper::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sim-step-btn {
+    flex: 0 0 auto;
+    padding: 8px 4px;
+  }
+}
+
+/* ============================================================================
+ * MOBILE STATIC HOW IT WORKS SECTION (<= 768px ONLY)
+ * ============================================================================ */
+
+.mobile-how-section {
+  width: 100%;
+  padding: 20px 24px 56px 24px;
+  box-sizing: border-box;
+  background: transparent;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mobile-how-heading {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #F1F0EB;
+  margin: 0 0 28px 0;
+}
+
+.mobile-how-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 18px;
+  border-left: 1px solid rgba(241, 240, 235, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.mobile-how-step {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.mobile-how-num {
+  font-family: 'DM Mono', monospace;
+  font-size: 15px;
+  font-weight: 700;
+  color: #7F9C93;
+  flex-shrink: 0;
+}
+
+.mobile-how-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mobile-how-title {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #F1F0EB;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.mobile-how-desc {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #B4B2AC;
+  margin: 0;
+}
+
+/* ============================================================================
+ * MOBILE "MORE THAN ANSWERS" SECTION (<= 768px)
+ * ============================================================================ */
+.mobile-more-section {
+  width: 100%;
+  padding: 20px 24px 40px 24px;
+  box-sizing: border-box;
+  background: transparent;
+  overflow-x: hidden;
+  text-align: left;
+}
+
+.mobile-more-heading {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #F1F0EB;
+  margin: 0 0 20px 0;
+}
+
+.mobile-more-rows {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-top: 1px solid rgba(241, 240, 235, 0.12);
+  margin-bottom: 0;
+}
+
+.mobile-more-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 0;
+  border-bottom: 1px solid rgba(241, 240, 235, 0.12);
+}
+
+.mobile-more-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.mobile-more-text {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mobile-more-title {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #F1F0EB;
+  margin: 0;
+}
+
+.mobile-more-desc {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #B4B2AC;
+  margin: 0;
 }

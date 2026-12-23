@@ -162,6 +162,9 @@ export default function MobileSheet({
         aria-modal="true"
         aria-label="Navigation menu"
         ref={panelRef}
+        style={{
+          backgroundImage: "linear-gradient(rgba(8, 10, 12, 0.58), rgba(8, 10, 12, 0.58)), url(/bg.png)"
+        }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}>
@@ -187,7 +190,7 @@ export default function MobileSheet({
                   <span className="sheet-item-sub">{item.sub}</span>
                 </div>
 
-                {isActive ? <div className="sheet-active-dot" aria-hidden="true" /> : <ArrowIcon />}
+                {!isActive && <ArrowIcon />}
               </button>
             );
           })}
@@ -198,7 +201,7 @@ export default function MobileSheet({
         <div className="sheet-actions">
           {user ? (
             <>
-              <button className="sheet-action-btn" onClick={onAccount} tabIndex={isOpen ? 0 : -1}>
+              <button className="sheet-action-btn sheet-action-primary" onClick={onAccount} tabIndex={isOpen ? 0 : -1}>
                 My Account
               </button>
               <button className="sheet-action-btn sheet-action-danger" onClick={onLogout} tabIndex={isOpen ? 0 : -1}>

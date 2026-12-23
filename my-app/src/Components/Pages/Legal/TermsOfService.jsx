@@ -1,9 +1,27 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useLocation, Link } from "react-router-dom";
 import "./TermsOfService.css";
 
+const TERMS_TOC = [
+  { id: "section-1", label: "1. Acceptance of Terms" },
+  { id: "section-2", label: "2. Description of Service" },
+  { id: "section-3", label: "3. User Content and License Grant" },
+  { id: "section-4", label: "4. Account Registration and Security" },
+  { id: "section-5", label: "5. Acceptable Use Policy" },
+  { id: "section-6", label: "6. AI-Generated Content" },
+  { id: "section-7", label: "7. Service Availability" },
+  { id: "section-8", label: "8. Data and Termination" },
+  { id: "section-9", label: "9. Intellectual Property" },
+  { id: "section-10", label: "10. Disclaimers and Limitation of Liability" },
+  { id: "section-11", label: "11. Changes to These Terms" },
+  { id: "section-12", label: "12. General Provisions" },
+  { id: "section-13", label: "13. Contact Us" }
+];
+
 export default function TermsOfService() {
   const location = useLocation();
+  const [activeId, setActiveId] = useState("section-1");
+  const mobileTocRef = useRef(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -11,33 +29,108 @@ export default function TermsOfService() {
   }, []);
 
   useEffect(() => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     if (location.hash) {
       const el = document.querySelector(location.hash);
       if (el) {
         setTimeout(() => {
-          const y = el.getBoundingClientRect().top + window.pageYOffset - 100;
-          window.scrollTo({ top: y, behavior: "smooth" });
+          const y = el.getBoundingClientRect().top + window.pageYOffset - 104;
+          window.scrollTo({ top: y, behavior: prefersReduced ? "auto" : "smooth" });
         }, 100);
       }
     }
   }, [location]);
+
+  useEffect(() => {
+    const sections = TERMS_TOC.map((item) => document.getElementById(item.id)).filter(Boolean);
+    if (sections.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setActiveId(entry.target.id);
+          }
+        });
+      },
+      { rootMargin: "-110px 0px -65% 0px", threshold: 0 }
+    );
+
+    sections.forEach((sec) => observer.observe(sec));
+    return () => observer.disconnect();
+  }, []);
+
+  const handleTocClick = (e, id, closeMobile = false) => {
+    e.preventDefault();
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const y = el.getBoundingClientRect().top + window.pageYOffset - 104;
+    window.scrollTo({ top: y, behavior: prefersReduced ? "auto" : "smooth" });
+    setActiveId(id);
+    if (closeMobile && mobileTocRef.current) {
+      mobileTocRef.current.open = false;
+    }
+  };
 
   return (
     <main className="terms-page" aria-label="Terms of Service Page">
       <div className="leg-glow-bg" aria-hidden="true" />
       <div className="terms-container">
         <header id="top" className="terms-hero">
-          <nav className="legal-breadcrumb" style={{ marginBottom: "16px", fontSize: "0.9rem", color: "rgba(255,255,255,0.7)" }}>
-            <Link to="/" style={{ color: "#00f2fe", textDecoration: "none" }}>← Home</Link>
-            <span style={{ margin: "0 8px", opacity: 0.5 }}>|</span>
-            <Link to="/help" style={{ color: "#00f2fe", textDecoration: "none" }}>Help Center</Link>
+          <nav className="legal-breadcrumb" aria-label="Breadcrumb">
+            <Link to="/" className="legal-breadcrumb-link">← Home</Link>
+            <span className="legal-breadcrumb-sep" aria-hidden="true">|</span>
+            <Link to="/help" className="legal-breadcrumb-link">Help Center</Link>
           </nav>
           <h1>Terms of Service</h1>
           <p className="terms-subtitle">Effective Date: June 14, 2026</p>
           <div className="terms-hero-divider"></div>
         </header>
 
+        <details className="legal-toc-mobile" ref={mobileTocRef}>
+          <summary className="legal-toc-mobile-summary">Table of Contents</summary>
+          <nav aria-label="Table of contents">
+            <ul className="legal-toc-list">
+              {TERMS_TOC.map((item) => (
+                <li key={item.id}>
+                  <a
+                    href={`#${item.id}`}
+                    className={`legal-toc-link ${activeId === item.id ? "active" : ""}`}
+                    onClick={(e) => handleTocClick(e, item.id, true)}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </details>
+
         <div className="terms-layout">
+          <aside className="legal-toc-desktop" aria-label="Table of contents">
+            <nav>
+              <ul className="legal-toc-list">
+                {TERMS_TOC.map((item) => (
+                  <li key={item.id}>
+                    <a
+                      href={`#${item.id}`}
+                      className={`legal-toc-link ${activeId === item.id ? "active" : ""}`}
+                      onClick={(e) => handleTocClick(e, item.id)}
+                    >
+                      {item.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </aside>
+
           {/* Policy Document Content */}
           <div className="terms-content">
             <section id="section-1" className="terms-section" aria-labelledby="title-section-1">

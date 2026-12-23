@@ -138,7 +138,7 @@ export default function IntroScene({ onRevealStart }) {
 
         {/* Subtitle */}
         <span className="intro-subtitle" ref={subtitleRef}>
-          Document Intelligence
+          Ask. Edit. Study.
         </span>
 
       </div>

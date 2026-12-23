@@ -1,6 +1,5 @@
 import './Footer.css';
-import { FaGithub, FaDiscord } from 'react-icons/fa';
-import { FaXTwitter } from 'react-icons/fa6';
+import { FaGithub } from 'react-icons/fa';
 import { useLocation, Link } from 'react-router-dom';
 
 /* ============================================================================
@@ -25,17 +24,11 @@ const Footer = () => {
               <strong className="logo-text">SmartDocQ</strong>
             </div>
             <p className="company-description">
-              Search, understand, and chat with your documents.
+              Search, understand and chat with your documents.
             </p>
             <nav className="social-links" aria-label="Social media links">
               <a href="https://github.com/SmartDocQ/SmartDocQ.git" className="social-link social-link--github" aria-label="GitHub (opens in new tab)" target="_blank" rel="noreferrer noopener">
                 <FaGithub aria-hidden="true" />
-              </a>
-              <a href="https://x.com/SmartDocQ" className="social-link social-link--x" aria-label="X (opens in new tab)" target="_blank" rel="noreferrer noopener">
-                <FaXTwitter aria-hidden="true" />
-              </a>
-              <a href="https://discord.gg/SwwWp9KvFF" className="social-link social-link--discord" aria-label="Discord (opens in new tab)" target="_blank" rel="noreferrer noopener">
-                <FaDiscord aria-hidden="true" />
               </a>
             </nav>
           </div>

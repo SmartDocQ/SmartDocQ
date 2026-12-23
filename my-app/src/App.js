@@ -158,10 +158,14 @@ function AppContent() {
   const isResetRoute = location.pathname === '/reset-password';
   const shouldShowLanding = !isResetRoute && !hasShownLanding;
   const isHomePage = location.pathname === '/';
+  const isEditorialPage =
+    location.pathname === '/privacy' ||
+    location.pathname === '/terms' ||
+    location.pathname === '/help';
 
-  // Apply background only after opening animation completes on home page
+  // Apply background after opening animation completes on home page, and on editorial pages
   useEffect(() => {
-    if (isHomePage && revealStarted) {
+    if ((isHomePage && revealStarted) || isEditorialPage) {
       document.body.style.backgroundImage = 'url(/bg.png)';
       document.body.style.backgroundSize = 'cover';
       document.body.style.backgroundPosition = 'center';
@@ -170,7 +174,7 @@ function AppContent() {
     } else {
       document.body.style.backgroundImage = '';
     }
-  }, [isHomePage, revealStarted]);
+  }, [isHomePage, revealStarted, isEditorialPage]);
 
   useEffect(() => {
     const handleUnauthorized = () => {

@@ -12,236 +12,235 @@
     z-index: 9000;
     pointer-events: none;
     background: rgba(0, 0, 0, 0);
-    backdrop-filter: blur(0px);
-    -webkit-backdrop-filter: blur(0px);
-    transition: background 0.4s ease, backdrop-filter 0.4s ease;
+    transition: background 0.35s ease;
   }
 
   .mobile-sheet-overlay.open {
     pointer-events: auto;
-    background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(1px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(0, 0, 0, 0.72);
   }
 
-  /* ── PANEL ── */
+  /* ── PANEL (Slate texture + dark overlay, thin top line, sage handle) ── */
   .mobile-sheet-panel {
     position: absolute;
-    bottom: 0; left: 0; right: 0;
-    background: #050505;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 24px 24px 0 0;
-    padding: 24px 20px 40px;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background-color: #0b0d10;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    border-top: 1px solid rgba(241, 240, 235, 0.14);
+    border-radius: 20px 20px 0 0;
+    padding: 18px 24px calc(28px + env(safe-area-inset-bottom));
     transform: translateY(100%);
-    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.9);
+    transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.85);
   }
 
   .mobile-sheet-overlay.open .mobile-sheet-panel {
     transform: translateY(0);
   }
 
-  /* Drag handle pill */
+  /* Muted sage drag handle pill */
   .sheet-pill {
-    width: 36px; height: 4px;
-    background: #ffffff;
+    width: 38px;
+    height: 4px;
+    background: #7F9C93;
     border-radius: 100px;
-    margin: 0 auto 24px;
+    margin: 0 auto 20px;
   }
 
-  /* Section label */
-  .sheet-section-label {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.45);
-    text-transform: uppercase;
-    margin-bottom: 22px;
-    padding: 0 4px;
-  }
-
-  /* ── NAVIGATION ITEMS ── */
+  /* ── NAVIGATION ITEMS (Plain rows with thin rules, no boxes) ── */
   .sheet-items {
     display: flex;
     flex-direction: column;
-    gap: 4px; /* Tighter gap between items */
-    margin-bottom: 28px;
+    gap: 0;
+    margin-bottom: 16px;
   }
 
   .sheet-item {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 14px 12px;
-    border-radius: 12px;
+    gap: 14px;
+    min-height: 54px;
+    padding: 14px 4px 14px 12px;
+    border: none;
+    border-left: 2px solid transparent;
+    border-bottom: 1px solid rgba(241, 240, 235, 0.1);
+    border-radius: 0;
     cursor: pointer;
     background: transparent;
-    border: 1px solid transparent;
     text-align: left;
     width: 100%;
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
     transition:
-      opacity 0.3s ease,
-      transform 0.3s ease,
-      border-color 0.2s ease,
-      background 0.2s ease;
+      opacity 0.25s ease,
+      transform 0.25s ease,
+      border-color 0.2s ease;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Staggered Animation */
-  .mobile-sheet-overlay.open .sheet-item:nth-child(1) { opacity: 1; transform: translateY(0); transition-delay: 0.05s; }
-  .mobile-sheet-overlay.open .sheet-item:nth-child(2) { opacity: 1; transform: translateY(0); transition-delay: 0.10s; }
-  .mobile-sheet-overlay.open .sheet-item:nth-child(3) { opacity: 1; transform: translateY(0); transition-delay: 0.15s; }
-
-  /* Hover state: subtle background shift */
-  .sheet-item:hover {
-    background: rgba(255, 255, 255, 0.02);
+  .sheet-item:last-child {
+    border-bottom: none;
   }
 
-  /* Active state: sharp border, minimal fill */
+  .mobile-sheet-overlay.open .sheet-item:nth-child(1) { opacity: 1; transform: translateY(0); transition-delay: 0.04s; }
+  .mobile-sheet-overlay.open .sheet-item:nth-child(2) { opacity: 1; transform: translateY(0); transition-delay: 0.08s; }
+  .mobile-sheet-overlay.open .sheet-item:nth-child(3) { opacity: 1; transform: translateY(0); transition-delay: 0.12s; }
+
   .sheet-item.active {
-    background: rgba(255, 255, 255, 0.03);
-    border-color: rgba(255, 255, 255, 0.1);
+    background: transparent;
+    border-left-color: #7F9C93;
   }
 
-  /* Icon container */
+  .sheet-item:focus-visible {
+    outline: 2px solid #7F9C93;
+    outline-offset: 2px;
+  }
+
+  /* Plain line icon (no box) */
   .sheet-item-icon {
-    width: 36px; height: 36px;
-    border-radius: 10px;
-    display: flex; align-items: center; justify-content: center;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    transition: all 0.25s ease;
+    background: transparent;
+    border: none;
   }
 
   .sheet-item-icon svg {
-    width: 18px; height: 18px;
-    color: rgba(255, 255, 255, 0.45);
+    width: 18px;
+    height: 18px;
+    color: #F1F0EB;
     stroke: currentColor;
-    transition: color 0.25s ease;
-  }
-
-  /* Active icon: high contrast white */
-  .sheet-item.active .sheet-item-icon {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.15);
+    transition: color 0.2s ease;
   }
 
   .sheet-item.active .sheet-item-icon svg {
-    color: #ffffff;
+    color: #7F9C93;
   }
 
-  /* Text hierarchy (title and subtitle) */
+  /* Text hierarchy */
   .sheet-item-text {
     flex: 1;
-    display: flex; flex-direction: column; gap: 3px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .sheet-item-title {
-    font-size: 15px; font-weight: 500;
-    color: rgba(255, 255, 255, 0.92);
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    color: #F1F0EB;
     letter-spacing: -0.01em;
   }
 
-  .sheet-item.active .sheet-item-title {
-    color: #ffffff;
-    font-weight: 600;
-  }
-
   .sheet-item-sub {
-    font-size: 12px; font-weight: 400;
-    color: rgba(255, 255, 255, 0.62);
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 13.5px;
+    font-weight: 400;
+    color: #B4B2AC;
   }
 
-  /* Arrow icon */
   .sheet-item-arrow {
-    width: 14px; height: 14px;
-    color: rgba(255, 255, 255, 0.15);
-    flex-shrink: 0;
-    opacity: 0;
-    transform: translateX(-4px);
-    transition: all 0.25s ease;
-  }
-
-  .sheet-item:not(.active):hover .sheet-item-arrow {
-    opacity: 1;
-    transform: translateX(0);
-  }
-
-  /* Active item indicator dot */
-  .sheet-active-dot {
-    width: 5px; height: 5px;
-    border-radius: 50%;
-    background: #4ade80;
-    box-shadow: none;
+    width: 14px;
+    height: 14px;
+    color: rgba(241, 240, 235, 0.35);
     flex-shrink: 0;
   }
 
-  /* Divider between navigation and actions */
+  /* Softened divider between navigation and actions */
   .sheet-divider {
     height: 1px;
-    background: #ffffff;
-    margin: 4px 0 28px;
+    background: rgba(241, 240, 235, 0.12);
+    margin: 0 0 20px;
   }
 
   /* ── ACTION BUTTONS ── */
   .sheet-actions {
-    display: flex; gap: 12px;
-    opacity: 0; transform: translateY(8px);
-    transition: opacity 0.4s 0.2s ease, transform 0.4s 0.2s ease;
+    display: flex;
+    gap: 12px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.35s 0.15s ease, transform 0.35s 0.15s ease;
   }
 
   .mobile-sheet-overlay.open .sheet-actions {
-    opacity: 1; transform: translateY(0);
+    opacity: 1;
+    transform: translateY(0);
   }
 
   .sheet-action-btn {
     flex: 1;
-    padding: 14px;
-    border-radius: 11px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.02);
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 14px; font-weight: 500;
-    color: rgba(255, 255, 255, 0.88);
+    min-height: 48px;
+    padding: 12px 16px;
+    border-radius: 4px;
+    border: 1px solid rgba(241, 240, 235, 0.22);
+    background: transparent;
+    font-family: 'Outfit', system-ui, sans-serif;
+    font-size: 15.5px;
+    font-weight: 600;
+    color: #F1F0EB;
     cursor: pointer;
     text-align: center;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     -webkit-tap-highlight-color: transparent;
   }
 
   .sheet-action-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.15);
-    color: #fff;
+    border-color: #7F9C93;
+    color: #7F9C93;
   }
 
-  /* Primary button: solid white for contrast */
+  .sheet-action-btn:focus-visible {
+    outline: 2px solid #7F9C93;
+    outline-offset: 2px;
+  }
+
+  /* Primary button: solid off-white like "Open SmartDocQ" */
   .sheet-action-btn.sheet-action-primary {
-    background: #ffffff;
-    border-color: #ffffff;
-    color: #000000;
-    font-weight: 600;
+    background: #F1F0EB;
+    border-color: #F1F0EB;
+    color: #181A17;
   }
 
   .sheet-action-btn.sheet-action-primary:hover {
-    background: #f0f0f0;
+    background: #E2DFD5;
+    border-color: #E2DFD5;
+    color: #181A17;
   }
 
-  /* Danger button: subtle red state */
+  /* Quiet outline button for Logout */
   .sheet-action-btn.sheet-action-danger {
     background: transparent;
-    border-color: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.82);
+    border-color: rgba(241, 240, 235, 0.22);
+    color: #F1F0EB;
   }
 
   .sheet-action-btn.sheet-action-danger:hover {
-    background: rgba(255, 40, 40, 0.08);
-    color: #ff5050;
-    border-color: rgba(255, 40, 40, 0.15);
+    border-color: #7F9C93;
+    color: #7F9C93;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-sheet-overlay,
+    .mobile-sheet-panel,
+    .sheet-item,
+    .sheet-actions,
+    .sheet-item-icon svg,
+    .sheet-action-btn {
+      transition: none !important;
+      transition-delay: 0s !important;
+    }
+
+    .mobile-sheet-overlay.open .sheet-item,
+    .mobile-sheet-overlay.open .sheet-actions {
+      transform: none;
+    }
+  }
 }
