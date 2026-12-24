@@ -33,15 +33,15 @@
 }
 
 .settings-card {
-  background: #000000;
+  background: rgba(241, 240, 235, 0.02);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  box-shadow: none;
 }
 
 .settings-card:hover {

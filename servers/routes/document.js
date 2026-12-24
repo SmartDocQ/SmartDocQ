@@ -102,7 +102,6 @@ if (!FLASK_BASE) FLASK_BASE = "http://localhost:5001"; // dev fallback only
 
 const FLASK_INDEX_URL = process.env.FLASK_INDEX_URL || `${FLASK_BASE}/api/index-from-atlas`;
 const FLASK_REPLACE_TEXT_URL = process.env.FLASK_REPLACE_TEXT_URL || `${FLASK_BASE}/api/index/replace-text`;
-const FLASK_CONVERT_URL = process.env.FLASK_CONVERT_URL || `${FLASK_BASE}/api/convert/word-to-pdf`;
 const FLASK_FETCH_TIMEOUT = Number(process.env.FLASK_FETCH_TIMEOUT || "45") * 1000;
 
 const rawMb = Number(process.env.MAX_UPLOAD_SIZE_MB);
@@ -166,52 +165,11 @@ router.post("/upload", verifyToken, ensureActive, verifyCsrf, uploadLimiter, upl
       });
     }
     
-    // Word conversion policy:
-    // - Keep DOCX as DOCX by default so the Python service can extract structured tables.
-    // - Allow opt-in conversion via CONVERT_DOCX_TO_PDF=1.
-    const isDoc = normalizedMimetype === "application/msword";
-    const isDocx = normalizedMimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    const convertDocxToPdf = String(process.env.CONVERT_DOCX_TO_PDF || "").trim() === "1";
-    const shouldConvertWordToPdf = isDoc || (isDocx && convertDocxToPdf);
-    
-    let finalBuffer = buffer;
-    let finalMimetype = normalizedMimetype;
-    let finalName = originalname;
-    
-    if (shouldConvertWordToPdf) {
-      try {
-        // Convert Word to PDF using Flask backend
-        const formData = new (require('form-data'))();
-        formData.append('file', buffer, {
-          filename: originalname,
-          contentType: normalizedMimetype
-        });
-        
-        const convertResponse = await fetch(FLASK_CONVERT_URL, {
-          method: 'POST',
-          body: formData,
-          headers: {
-            ...formData.getHeaders(),
-            'x-service-token': process.env.SERVICE_TOKEN,
-            'x-user-id': req.userId ? req.userId.toString() : ''
-          }
-        });
-        
-        if (convertResponse.ok) {
-          const pdfBuffer = await convertResponse.buffer();
-          finalBuffer = pdfBuffer;
-          finalMimetype = "application/pdf";
-          finalName = originalname.replace(/\.(docx?|DOCX?)$/, ".pdf");
-          logger.info({ file: originalname }, "Successfully converted to PDF");
-        } else {
-          logger.warn({ file: originalname }, "Conversion failed, storing original Word document");
-        }
-      } catch (conversionError) {
-        logger.error({ err: conversionError, file: originalname }, "Word to PDF conversion error");
-      }
-    }
+    const finalBuffer = buffer;
+    const finalMimetype = normalizedMimetype;
+    const finalName = originalname;
 
-    // Compute hash of final buffer (may differ if converted)
+    // Compute hash of uploaded buffer
     const finalContentHash = hashBuffer(finalBuffer);
     
     const doc = new Document({
@@ -276,8 +234,7 @@ router.post("/upload", verifyToken, ensureActive, verifyCsrf, uploadLimiter, upl
       message: "File uploaded", 
       documentId: doc._id, 
       doc_id: doc.doc_id, 
-      processingStatus: doc.processingStatus,
-      converted: shouldConvertWordToPdf && finalMimetype === "application/pdf"
+      processingStatus: doc.processingStatus
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -312,51 +269,11 @@ router.post("/upload/batch", verifyToken, ensureActive, verifyCsrf, upload.array
     }
     
     const created = [];
-    const FormData = require('form-data');
     
     for (const f of req.files) {
-      let finalBuffer = f.buffer;
-      let finalMimetype = normalizeMimetype(f.mimetype, f.originalname);
-      let finalName = f.originalname;
-      
-      // Word conversion policy (batch): keep DOCX as DOCX by default.
-      const isDoc = finalMimetype === "application/msword";
-      const isDocx = finalMimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-      const convertDocxToPdf = String(process.env.CONVERT_DOCX_TO_PDF || "").trim() === "1";
-      const shouldConvertWordToPdf = isDoc || (isDocx && convertDocxToPdf);
-      
-      if (shouldConvertWordToPdf) {
-        try {
-          // Convert Word to PDF using Flask backend
-          const formData = new FormData();
-          formData.append('file', f.buffer, {
-            filename: f.originalname,
-            contentType: finalMimetype
-          });
-          
-          const convertResponse = await fetch(FLASK_CONVERT_URL, {
-            method: 'POST',
-            body: formData,
-            headers: {
-              ...formData.getHeaders(),
-              'x-service-token': process.env.SERVICE_TOKEN,
-              'x-user-id': req.userId ? req.userId.toString() : ''
-            }
-          });
-          
-          if (convertResponse.ok) {
-            const pdfBuffer = await convertResponse.buffer();
-            finalBuffer = pdfBuffer;
-            finalMimetype = "application/pdf";
-            finalName = f.originalname.replace(/\.(docx?|DOCX?)$/, ".pdf");
-            logger.info({ file: f.originalname }, "Successfully converted to PDF in batch");
-          } else {
-            logger.warn({ file: f.originalname }, "Conversion failed in batch, storing original");
-          }
-        } catch (conversionError) {
-          logger.error({ err: conversionError, file: f.originalname }, "Word to PDF conversion error in batch");
-        }
-      }
+      const finalBuffer = f.buffer;
+      const finalMimetype = normalizeMimetype(f.mimetype, f.originalname);
+      const finalName = f.originalname;
       
       const finalContentHash = hashBuffer(finalBuffer);
       
@@ -412,8 +329,7 @@ router.post("/upload/batch", verifyToken, ensureActive, verifyCsrf, upload.array
         documentId: doc._id, 
         doc_id: doc.doc_id, 
         name: doc.name, 
-        processingStatus: doc.processingStatus,
-        converted: shouldConvertWordToPdf && finalMimetype === "application/pdf"
+        processingStatus: doc.processingStatus
       });
     }
     res.status(201).json({ message: `Uploaded ${created.length} files`, items: created });
@@ -467,30 +383,46 @@ router.post("/:id/unpin", verifyToken, ensureActive, verifyCsrf, async (req, res
 router.get("/:id/download", async (req, res) => {
   try {
     // Allow service token for server-to-server access
-  const svc = process.env.SERVICE_TOKEN;
-  const provided = req.header("x-service-token");
-    let userId = null;
-    if (provided && svc && provided === svc) {
-      // Service access: accept any doc, no user scoping
-    } else {
-      // Fallback to normal user token
-      const auth = require("../middlewares/auth");
+    const svc = process.env.SERVICE_TOKEN;
+    const provided = req.header("x-service-token");
+    const isServiceRequest = Boolean(provided && svc && provided === svc);
+
+    if (!isServiceRequest) {
       await new Promise((resolve, reject) => {
-        auth.verifyToken(req, res, (err) => (err ? reject(err) : resolve()));
-      }).catch(() => {});
-      userId = req.userId;
+        verifyToken(req, res, (err) => (err ? reject(err) : resolve()));
+      });
+      await new Promise((resolve, reject) => {
+        ensureActive(req, res, (err) => (err ? reject(err) : resolve()));
+      });
+      if (!req.userId) {
+        if (!res.headersSent) {
+          return res.status(401).json({ message: "Unauthorized" });
+        }
+        return;
+      }
     }
-  const query = userId ? { _id: req.params.id, user: userId } : { _id: req.params.id };
-  const doc = await Document.findOne(query);
+
+    const mongoose = require("mongoose");
+    const idParam = req.params.id;
+    const idFilter = mongoose.Types.ObjectId.isValid(idParam)
+      ? { $or: [{ _id: idParam }, { doc_id: idParam }] }
+      : { doc_id: idParam };
+    const query = isServiceRequest ? idFilter : { ...idFilter, user: req.userId };
+
+    const doc = await Document.findOne(query);
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
+    const safeFilename = String(doc.name || "document").replace(/["\r\n]/g, "_");
     res.set({
-      "Content-Type": doc.type,
-      "Content-Disposition": `attachment; filename="${doc.name}"`
+      "Content-Type": doc.type || "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${safeFilename}"`,
+      "X-Content-Type-Options": "nosniff"
     });
     res.send(doc.data);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    if (!res.headersSent) {
+      res.status(err.status || 500).json({ message: err.message || "Failed to download document" });
+    }
   }
 });
 
@@ -586,50 +518,6 @@ router.post("/ask", verifyToken, verifyCsrf, async (req, res) => {
 
   } catch (err) {
     res.status(500).json({ error: err.message });
-  }
-});
-
-// GET /preview/:docId.pdf
-router.get("/preview/:docId.pdf", verifyToken, ensureActive, async (req, res) => {
-  try {
-    const { docId } = req.params;
-    const mongoose = require("mongoose");
-
-    const query = {
-      user: req.userId,
-      $or: [
-        { doc_id: docId }
-      ]
-    };
-    if (mongoose.Types.ObjectId.isValid(docId)) {
-      query.$or.push({ _id: docId });
-    }
-    const doc = await Document.findOne(query);
-    if (!doc) {
-      return res.status(404).json({ message: "Document not found" });
-    }
-
-    const flaskUrl = `${FLASK_BASE}/api/document/preview/${doc.doc_id}.pdf`;
-    const flaskRes = await fetch(flaskUrl, {
-      method: "GET",
-      headers: {
-        "x-service-token": process.env.SERVICE_TOKEN,
-        "x-user-id": req.userId.toString()
-      }
-    });
-
-    if (!flaskRes.ok) {
-      const errPayload = await flaskRes.json().catch(() => ({}));
-      return res.status(flaskRes.status).json({ 
-        message: errPayload.error || "Failed to generate preview from Python service" 
-      });
-    }
-
-    res.setHeader("Content-Type", "application/pdf");
-    flaskRes.body.pipe(res);
-  } catch (err) {
-    logger.error({ err }, "Error fetching document preview");
-    res.status(500).json({ message: err.message });
   }
 });
 

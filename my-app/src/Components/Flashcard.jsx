@@ -148,7 +148,7 @@ const Flashcard = ({ docId, onClose }) => {
     <div className="flashcard-backdrop" onClick={onBackdropClick}>
       <div className="flashcard-container">
         <div className="flashcard-header">
-          <h2>SmartCardsQ</h2>
+          <h2>SmartCards</h2>
           <button className="close-btn" onClick={onClose}>✕</button>
         </div>
 

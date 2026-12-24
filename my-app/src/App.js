@@ -9,6 +9,7 @@ import Hero from './Components/Layout/Hero_Section/HeroSection';
 import Body from './Components/Layout/Body_Section/BodySection';
 import Footer from './Components/Layout/Footer/Footer';
 import RequireAuth from './Components/Auth/RequireAuth';
+import PageLoader from './Components/PageLoader';
 import IntroScene from './Components/IntroScene/IntroScene';
 import errorAnimation from './Animations/404-Page-Error.json';
 import "./App.css";
@@ -42,29 +43,7 @@ function PageLayout({ children }) {
   );
 }
 
-const LoadingFallback = () => (
-  <div style={{
-    minHeight: "60vh",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    background: "transparent"
-  }}>
-    <div style={{
-      width: "24px",
-      height: "24px",
-      border: "2px solid rgba(255, 255, 255, 0.1)",
-      borderTopColor: "#00f2fe",
-      borderRadius: "50%",
-      animation: "spin 0.8s linear infinite"
-    }} />
-    <style>{`
-      @keyframes spin {
-        to { transform: rotate(360deg); }
-      }
-    `}</style>
-  </div>
-);
+const LoadingFallback = () => <PageLoader />;
 
 function Main() {
   useEffect(() => {
@@ -157,18 +136,26 @@ function AppContent() {
   const location = useLocation();
   useSeo();
 
-  const isResetRoute = location.pathname === '/reset-password';
-  const shouldShowLanding = !isResetRoute && !hasShownLanding;
   const isHomePage = location.pathname === '/';
+  const shouldShowLanding = isHomePage && !hasShownLanding;
   const isEditorialPage =
     location.pathname === '/privacy' ||
     location.pathname === '/terms' ||
     location.pathname === '/help';
   const isUploadPage = location.pathname === '/upload';
 
-  // Apply background after opening animation completes on home page, and on editorial / upload pages
+  // Preload and decode /bg.png during the opening scene so it appears without delay
   useEffect(() => {
-    if ((isHomePage && revealStarted) || isEditorialPage || isUploadPage) {
+    const img = new Image();
+    img.src = '/bg.png';
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+  }, []);
+
+  // Apply background immediately on home, editorial, and upload pages so it paints under IntroScene
+  useEffect(() => {
+    if (isHomePage || isEditorialPage || isUploadPage) {
       document.body.style.backgroundImage = 'url(/bg.png)';
       document.body.style.backgroundSize = 'cover';
       document.body.style.backgroundPosition = 'center';
@@ -177,7 +164,7 @@ function AppContent() {
     } else {
       document.body.style.backgroundImage = '';
     }
-  }, [isHomePage, revealStarted, isEditorialPage, isUploadPage]);
+  }, [isHomePage, isEditorialPage, isUploadPage]);
 
   useEffect(() => {
     const handleUnauthorized = () => {

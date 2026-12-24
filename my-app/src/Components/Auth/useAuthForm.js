@@ -206,7 +206,10 @@ export function useAuthForm({ onAuthSuccess, initialMode }) {
       const { ok, data } = await submitGoogleAuth(credentialResponse.credential);
 
       if (ok) {
-        handleAuthSuccess(data.user, "Signed in with Google successfully!");
+        handleAuthSuccess(
+          data.user,
+          data.message || "Signed in with Google successfully!"
+        );
       } else {
         showToast(data.message || "Google Sign-In failed", { type: "error" });
       }

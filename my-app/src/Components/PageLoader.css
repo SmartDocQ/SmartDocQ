@@ -1,0 +1,46 @@
+.sd-page-loader {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  box-sizing: border-box;
+  background: rgba(10, 11, 12, 0.58);
+}
+
+.sd-loader-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.sd-loader-spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(241, 240, 235, 0.14);
+  border-top-color: #7F9C93;
+  animation: sd-spin 0.85s linear infinite;
+}
+
+.sd-loader-subtitle {
+  margin: 0;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  color: #B8B8B2;
+  letter-spacing: 0.01em;
+}
+
+@keyframes sd-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-loader-spinner {
+    animation: none;
+  }
+}

@@ -238,16 +238,33 @@ test('POST /:id/index-state/building route tests', async (t) => {
   });
 
   await t.test('DELETE /:id - should succeed and delete document, chat, and chunks', async () => {
+    let docFound = false;
     let docDeleted = false;
     let chatDeleted = false;
     let chunksDeleted = false;
     let tablesDeleted = false;
 
-    Document.findOneAndDelete = async (query) => {
+    const originalDocFindOne = Document.findOne;
+    const originalDocDeleteOne = Document.deleteOne;
+
+    Document.findOne = async (query) => {
       assert.deepStrictEqual(query, { _id: 'doc123', user: 'user123' });
-      docDeleted = true;
+      docFound = true;
       return { _id: 'doc123', user: 'user123', doc_id: 'doc_uuid_123' };
     };
+
+    Document.deleteOne = async (query) => {
+      assert.deepStrictEqual(query, { _id: 'doc123', user: 'user123' });
+      docDeleted = true;
+      return { deletedCount: 1 };
+    };
+
+    mockNodeFetchHandler = async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ deleted: true }),
+      json: async () => ({ deleted: true }),
+    });
 
     const Chat = require('../models/Chat');
     const originalChatFindOneAndDelete = Chat.findOneAndDelete;
@@ -282,11 +299,15 @@ test('POST /:id/index-state/building route tests', async (t) => {
       assert.strictEqual(response.status, 200);
       const data = await response.json();
       assert.strictEqual(data.message, 'Document deleted');
+      assert.ok(docFound);
       assert.ok(docDeleted);
       assert.ok(chatDeleted);
       assert.ok(chunksDeleted);
       assert.ok(tablesDeleted);
     } finally {
+      Document.findOne = originalDocFindOne;
+      Document.deleteOne = originalDocDeleteOne;
+      mockNodeFetchHandler = null;
       Chat.findOneAndDelete = originalChatFindOneAndDelete;
       DocChunk.deleteMany = originalDocChunkDeleteMany;
       DocumentTable.deleteMany = originalDocumentTableDeleteMany;

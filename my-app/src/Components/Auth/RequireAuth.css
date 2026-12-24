@@ -10,14 +10,14 @@
 
 /* Auth gate card */
 .auth-gate-card {
-  background: #050505; 
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(16, 18, 21, 0.95), rgba(10, 11, 13, 0.98));
+  border: 1px solid rgba(241, 240, 235, 0.14);
+  border-radius: 14px;
   padding: 40px 32px;
   width: 100%;
   max-width: 400px;
   text-align: center;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
   animation: fadeIn 0.6s ease-out;
 }
 

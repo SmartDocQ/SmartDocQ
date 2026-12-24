@@ -71,7 +71,7 @@
   flex: 1;
   scrollbar-width: thin;
   scrollbar-color: rgba(241, 240, 235, 0.14) transparent;
-  padding: 6px 20px 20px;
+  padding: 6px 0 20px;
   display: flex;
   flex-direction: column;
 }
@@ -93,12 +93,12 @@
   background: transparent;
 }
 
-/* History Controls & Search (underline-style fields, no filled boxes) */
+/* History Controls & Search (underline-style fields connected to vertical border) */
 .history-controls {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 0;
+  margin-bottom: 4px;
 }
 
 .search-container {
@@ -107,9 +107,9 @@
   align-items: center;
   background: transparent;
   border: none;
-  border-bottom: 1px solid rgba(241, 240, 235, 0.28);
+  border-bottom: 1px solid rgba(241, 240, 235, 0.22);
   border-radius: 0;
-  padding: 0;
+  padding: 4px 20px;
   transition: border-color 0.2s ease;
 }
 
@@ -167,11 +167,13 @@
   background: transparent;
 }
 
-/* Sorting Section (underline-style) */
+/* Sorting Section (underline-style connected to vertical border) */
 .sort-container {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 4px 20px;
+  border-bottom: 1px solid rgba(241, 240, 235, 0.22);
 }
 
 .custom-dropdown-container {
@@ -183,29 +185,22 @@
   width: 100%;
   background: transparent;
   border: none;
-  border-bottom: 1px solid rgba(241, 240, 235, 0.28);
   border-radius: 0;
   color: #B8B8B2;
   padding: 8px 0;
   font-size: 0.82rem;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.2s ease, color 0.2s ease;
+  transition: color 0.2s ease;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-family: 'Inter', sans-serif;
 }
 
-.custom-dropdown-trigger:hover {
-  background: transparent;
-  border-bottom-color: rgba(241, 240, 235, 0.45);
-  color: #F1F0EB;
-}
-
+.custom-dropdown-trigger:hover,
 .custom-dropdown-trigger:focus-visible {
   background: transparent;
-  border-bottom-color: #7F9C93;
   color: #F1F0EB;
   outline: none;
 }
@@ -259,25 +254,18 @@
   height: 33px;
   background: transparent;
   border: none;
-  border-bottom: 1px solid rgba(241, 240, 235, 0.28);
   border-radius: 0;
   color: #B8B8B2;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: border-color 0.2s ease, color 0.2s ease;
+  transition: color 0.2s ease;
 }
 
-.sort-order:hover {
-  background: transparent;
-  border-bottom-color: rgba(241, 240, 235, 0.45);
-  color: #F1F0EB;
-}
-
+.sort-order:hover,
 .sort-order:focus-visible {
   background: transparent;
-  border-bottom-color: #7F9C93;
   color: #F1F0EB;
   outline: none;
 }
@@ -294,12 +282,12 @@
 
 .history-item {
   position: relative;
-  padding: 12px;
+  padding: 12px 20px;
   background: transparent;
   border: none;
   border-left: 2px solid transparent;
   border-bottom: 1px solid rgba(241, 240, 235, 0.12);
-  border-radius: 6px;
+  border-radius: 0;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease;
   display: flex;
@@ -558,26 +546,23 @@
 /* Deletion Confirmation Dialog Overlay */
 .delete-confirm-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(2, 2, 3, 0.75);
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2000;
-  backdrop-filter: blur(12px);
+  z-index: 3500;
+  backdrop-filter: blur(8px);
 }
 
 .delete-confirm-popup {
-  background: linear-gradient(180deg, #0d0d10 0%, #060608 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(16, 18, 21, 0.95), rgba(10, 11, 13, 0.98));
+  border: 1px solid rgba(241, 240, 235, 0.14);
+  border-radius: 14px;
   padding: 32px 28px;
-  max-width: 380px;
+  max-width: 390px;
   width: 90%;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(239, 68, 68, 0.02);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
   animation: popupFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
   flex-direction: column;
@@ -606,8 +591,8 @@
 }
 
 .delete-confirm-message {
-  color: #a1a1aa;
-  font-size: 0.88rem;
+  color: #B8B8B2;
+  font-size: 0.9rem;
   margin: 0 0 28px;
   text-align: center;
   line-height: 1.5;
@@ -615,12 +600,12 @@
 }
 
 .delete-filename {
-  color: #ffffff;
+  color: #F1F0EB;
   font-weight: 600;
   word-break: break-all;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  padding: 2px 6px;
+  background: rgba(127, 156, 147, 0.12);
+  border: 1px solid rgba(127, 156, 147, 0.3);
+  padding: 2px 7px;
   border-radius: 4px;
   margin: 0 2px;
 }
@@ -634,40 +619,36 @@
 
 .delete-cancel-btn, .delete-confirm-btn {
   flex: 1;
-  padding: 10px 20px;
-  border-radius: 8px;
+  padding: 11px 20px;
+  border-radius: 100px;
   border: none;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   text-align: center;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Outfit', system-ui, sans-serif;
 }
 
 .delete-cancel-btn {
-  background: rgba(255, 255, 255, 0.03);
-  color: #d1d1d6;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #B8B8B2;
+  border: 1px solid rgba(241, 240, 235, 0.16);
 }
 
 .delete-cancel-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  transform: translateY(-1px);
+  background: rgba(127, 156, 147, 0.08);
+  border-color: #7F9C93;
+  color: #F1F0EB;
 }
 
 .delete-confirm-btn {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2);
+  background: #d94848;
+  color: #F1F0EB;
 }
 
 .delete-confirm-btn:hover {
-  background: linear-gradient(135deg, #f87171 0%, #ef4444 100%);
-  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.3);
-  transform: translateY(-1px);
+  background: #c53b3b;
 }
 
 /* Responsive adjustments: mobile slide-in drawer opened from the folder icon */

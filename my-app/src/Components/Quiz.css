@@ -44,6 +44,9 @@
   font-weight: 700;
   color: #F1F0EB;
   letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .close-btn {
@@ -169,11 +172,12 @@
 
 .progress-bar {
   width: 100%;
-  height: 6px;
-  background: rgba(241, 240, 235, 0.08);
+  height: 5px;
+  background: rgba(241, 240, 235, 0.1);
   border-radius: 8px;
   overflow: hidden;
   margin-top: 8px;
+  box-shadow: none;
 }
 
 .progress-fill {
@@ -181,6 +185,7 @@
   background: #7F9C93;
   width: 0%;
   transition: width 0.5s ease;
+  box-shadow: none;
 }
 
 .quiz-content {

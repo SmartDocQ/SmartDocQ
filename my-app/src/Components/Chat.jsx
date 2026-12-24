@@ -182,7 +182,7 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
             title="Explain this document with a narrated whiteboard lesson"
             disabled={!documentId}
           >
-            <span aria-hidden="true">✎</span> Live Tutor
+            Live Tutor
           </button>
           <button
             className="quiz-open-btn"

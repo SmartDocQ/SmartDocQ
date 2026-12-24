@@ -11,8 +11,8 @@ Copy `.env.example` to `.env` and fill in:
 - CLOUDINARY_*: optional for avatars
 - DNS_SERVERS: optional comma-separated DNS servers for Node's resolver (e.g., `1.1.1.1,8.8.8.8`) if Atlas lookups fail with `querySrv ECONNREFUSED`
 - SERVICE_TOKEN: Shared secret used to authenticate all server-to-server communication with the Flask AI service (must match the Flask backend's `SERVICE_TOKEN` exactly). The browser never receives or uses this token.
-- FLASK_BASE_URL (or PY_API_URL / FLASK_URL): Base URL of the Flask AI service (e.g., `http://localhost:5001`). Used to derive the base URL for proxying quiz, flashcard, text summarization, and PDF preview requests.
-- FLASK_ASK_URL, FLASK_INDEX_URL, FLASK_CONVERT_URL: Specific override Flask service endpoints. If `FLASK_BASE_URL` is configured, these default to paths on that base URL.
+- FLASK_BASE_URL (or PY_API_URL / FLASK_URL): Base URL of the Flask AI service (e.g., `http://localhost:5001`). Used to derive the base URL for proxying quiz, flashcard, text summarization, and spreadsheet preview requests.
+- FLASK_ASK_URL, FLASK_INDEX_URL: Specific override Flask service endpoints. If `FLASK_BASE_URL` is configured, these default to paths on that base URL.
 - LOG_LEVEL: Optional Pino log level (e.g., `info`, `warn`, `error`, `debug`; default: `info`).
 - NODE_ENV: Application environment (e.g., `development`, `production`).
 - MAX_UPLOAD_SIZE_MB: Maximum upload size accepted by the Node gateway (default: `15`).
@@ -83,12 +83,14 @@ sequenceDiagram
 ### Password Security & Reset
 - **Password Reset Flow**: Requesting a password reset generates a cryptographically secure 32-byte token that is SHA-256 hashed before database storage.
 - **Expiration**: Reset tokens expire after 15 minutes and are single-use.
-- **Secure Changed Notifications**: Successfully resetting a password invalidates all other active sessions and sends a best-effort transactional email notification detailing the action timestamp.
+- **Secure Changed Notifications**: Successfully resetting a password marks `emailVerified: true`, invalidates all active sessions, and sends a best-effort transactional email notification detailing the action timestamp.
+- **Email Change Guard**: Changing email via `PUT /api/auth/me` requires an existing password (`!user.password` is blocked), resets `emailVerified: false`, and unlinks any previously linked `googleId`.
 
 ### Google Authentication
-- Supports Google Sign-In via token verification.
-- Existing local accounts are automatically linked by email.
-- Accounts created exclusively via Google OAuth cannot use local password resets unless a password is explicitly configured on the profile.
+- Supports Google Sign-In via ID token verification and rejects tokens unless `email_verified` is `true`.
+- **Verified Account Linking**: Existing accounts with `emailVerified: true` link Google normally and keep their existing password, sessions, and shares.
+- **Unverified Account Linking**: Existing accounts with `emailVerified: false` (whether unlinked or pre-linked with matching `googleId` and email) have their password hash removed, all active `UserSession` and `SharedChat` records deleted, and reset tokens cleared before setting `emailVerified: true` and creating a fresh session. Users can set a new password while signed in via Profile (`PUT /api/auth/me`).
+- Accounts without a local password (`hasPassword: false`) cannot use local password resets unless a password is explicitly configured on the profile.
 
 ## AI Service Gateway
 
@@ -173,6 +175,7 @@ Document uploads and table cell edits are protected by multiple layers:
 - **Optimistic Concurrency Control**: Spreadsheet edits require the current `__v` version key. Conflicting edits are rejected with HTTP `409` to prevent lost updates.
 - **Incremental Spreadsheet Synchronization**: Cell edits update only affected table chunks while paragraph chunks are updated in place or regenerated when chunk boundaries change. Full document re-indexing is avoided.
 - **Best-Effort Consistency**: AI indexes are synchronized before MongoDB persistence. If persistence fails, retry logic is applied to audit history and chunk metadata updates before returning an error.
+- **Word Document Serving & Preview**: `.docx` and `.doc` files are stored in their original format without server-side PDF conversion. The frontend fetches `.docx` binaries through the authenticated `GET /api/document/:id/download` route (enforcing user ownership and `X-Content-Type-Options: nosniff`) and renders them client-side with `docx-preview` (with DOM sanitization); legacy `.doc` files present a download-only fallback.
 
 ## Validation & Responses
 - Auth and admin routes use centralized Zod schemas via a `validate` middleware to enforce strict shapes for `body`, `query`, and `params`.
@@ -182,6 +185,7 @@ Document uploads and table cell edits are protected by multiple layers:
 ## Scripts
 - `npm install` to install dependencies
 - `npm start` to run the server (default port 5000)
+- `npm test` to run the Node test suite (`node --test test/*.test.js`)
 
 ## Logging
 The API uses Pino for structured logging.

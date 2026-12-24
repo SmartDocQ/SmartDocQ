@@ -87,8 +87,8 @@ export default function IntroScene({ onRevealStart }) {
       0.95
     );
 
-    // Step 5: Readability focus hold
-    tl.to({}, { duration: 0.8 });
+    // Step 5: Readability focus hold (also gives /bg.png extra time to decode underneath)
+    tl.to({}, { duration: 1.35 });
 
     // Step 6: Refrained exit transition (soft fade and slight scale down)
     tl.to(
@@ -96,7 +96,7 @@ export default function IntroScene({ onRevealStart }) {
       {
         opacity: 0,
         scale: 0.98,
-        duration: 0.65,
+        duration: 0.75,
         ease: "power2.inOut"
       }
     );
@@ -105,11 +105,13 @@ export default function IntroScene({ onRevealStart }) {
       containerRef.current,
       {
         opacity: 0,
-        duration: 0.55,
+        duration: 0.75,
         ease: "power2.inOut"
       },
-      "-=0.45"
+      "-=0.5"
     );
+
+    tl.timeScale(0.85);
 
     return () => {
       tl.kill();

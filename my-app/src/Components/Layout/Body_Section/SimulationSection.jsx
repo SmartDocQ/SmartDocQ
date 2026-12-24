@@ -157,29 +157,16 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
             <img src={logo} alt="SmartDocQ Logo" className="sim-navbar-logo-img" />
           </div>
 
-          {/* Center: Nav Pill Bar */}
+          {/* Center: Clean Text Nav Links */}
           <div className="sim-navbar-pill">
             <div className="sim-nav-item active">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="nav-icon">
-                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                <polyline points="9 22 9 12 15 12 15 22" />
-              </svg>
               <span>Home</span>
             </div>
             <div className="sim-nav-item">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="nav-icon">
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-              </svg>
               <span>Features</span>
             </div>
             <div className="sim-nav-item">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="nav-icon">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-              <span>Contact Us</span>
+              <span>Contact</span>
             </div>
           </div>
 
@@ -219,41 +206,41 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
             </div>
 
             <div className="sim-file-list">
-              {/* File item 1: Replicating DFU Study from the screenshot */}
-              {/* Initially not in sidebar (during upload progress), added upon uploadComplete or next slides */}
+              {/* File item 1: DFU Study */}
               {((activeStep === 0 && uploadComplete) || activeStep > 0) && (
-                <div className="sim-file-card new-upload-anim">
+                <div className={`sim-file-card new-upload-anim ${activeStep > 0 ? "active" : ""}`}>
                   <div className="sim-file-left-col">
-                    <div className="file-icon-wrap red-theme">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#ef4444' }}>
+                    <div className="file-icon-wrap">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6z" />
                         <path d="M14 2v6h6" />
                       </svg>
                     </div>
-                    <span className="file-card-badge-lbl">3.1 MB</span>
                   </div>
                   <div className="file-details">
                     <div className="file-name">FOOT AMPUTATION_DFU_Study.pdf</div>
-                    <span className="file-type-badge type-pdf">PDF</span>
-                  </div>
-                  <div className="file-actions">
-                    <button className="act-btn-mock" aria-label="Bookmark">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-                      </svg>
-                    </button>
-                    <button className="act-btn-mock" aria-label="Rename">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                        <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                      </svg>
-                    </button>
-                    <button className="act-btn-mock" aria-label="Delete">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </svg>
-                    </button>
+                    <div className="sim-file-meta-row">
+                      <span className="sim-file-meta">PDF · 3.1 MB</span>
+                      <div className="file-actions">
+                        <button className="act-btn-mock" aria-label="Bookmark">
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                          </svg>
+                        </button>
+                        <button className="act-btn-mock" aria-label="Rename">
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                            <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                          </svg>
+                        </button>
+                        <button className="act-btn-mock" aria-label="Delete">
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -261,39 +248,37 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
               {/* File item 2: test.xlsx */}
               <div className="sim-file-card">
                 <div className="sim-file-left-col">
-                  <div className="file-icon-wrap green-theme">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#22c55e' }}>
+                  <div className="file-icon-wrap">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6z" />
                       <path d="M14 2v6h6" />
-                      <rect x="7" y="11" width="10" height="7" rx="1" strokeWidth="1.5" />
-                      <line x1="12" y1="11" x2="12" y2="18" strokeWidth="1" />
-                      <line x1="7" y1="14" x2="17" y2="14" strokeWidth="1" />
                     </svg>
                   </div>
-                  <span className="file-card-badge-lbl">13.4 KB</span>
                 </div>
                 <div className="file-details">
                   <div className="file-name">test.xlsx</div>
-                  <span className="file-type-badge type-xlsx">XLSX</span>
-                </div>
-                <div className="file-actions">
-                  <button className="act-btn-mock" aria-label="Bookmark">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-                    </svg>
-                  </button>
-                  <button className="act-btn-mock" aria-label="Rename">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                      <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                    </svg>
-                  </button>
-                  <button className="act-btn-mock" aria-label="Delete">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                  </button>
+                  <div className="sim-file-meta-row">
+                    <span className="sim-file-meta">XLSX · 13.4 KB</span>
+                    <div className="file-actions">
+                      <button className="act-btn-mock" aria-label="Bookmark">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                        </svg>
+                      </button>
+                      <button className="act-btn-mock" aria-label="Rename">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                          <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </svg>
+                      </button>
+                      <button className="act-btn-mock" aria-label="Delete">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -331,7 +316,7 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
                 )}
 
                 <div className="upload-header-text">
-                  UPLOAD YOUR <span className="cyan-text-accent">DOCUMENT</span>
+                  Upload your <span className="cyan-text-accent">document</span>
                 </div>
 
                 <div className={`sim-dropzone-card ${dragPhase === "dragging" ? "drag-hover" : ""}`}>
@@ -369,7 +354,7 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
                     </div>
                   ) : (
                     <button className="sim-choose-btn">
-                      <span className="plus-sign">+</span> CHOOSE FILES
+                      <span className="plus-sign">+</span> Choose files
                     </button>
                   )}
 
@@ -387,7 +372,7 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
                       </svg>
                     </div>
                     <div className="sim-footer-card-txt">
-                      <h4>AI STUDY ASSISTANT</h4>
+                      <h4>Ai study assistant</h4>
                       <p>Ask questions, generate quizzes, create flashcards, and summarize any document instantly.</p>
                     </div>
                   </div>
@@ -399,7 +384,7 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
                       </svg>
                     </div>
                     <div className="sim-footer-card-txt">
-                      <h4>SECURE PROCESSING</h4>
+                      <h4>Secure processing</h4>
                       <p>Your documents are processed securely and handled with privacy in mind.</p>
                     </div>
                   </div>
@@ -413,6 +398,7 @@ const SimulationSection = ({ activeStep, setActiveStep }) => {
                 <div className="sim-chat-header">
                   <span className="chat-title-text">Chat</span>
                   <div className="chat-actions-group">
+                    <button className="chat-action-pill-btn sim-tutor-pill">Live Tutor</button>
                     <button className="chat-action-pill-btn">Quiz</button>
                     <button className="chat-action-pill-btn">Flashcards</button>
                     <span className="chat-action-icon">

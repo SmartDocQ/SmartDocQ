@@ -59,6 +59,8 @@ function AccountProfileTab({
     handleSave();
   };
 
+  const canEditEmail = user?.hasPassword !== false;
+
   if (isEditing) {
     return (
       <form onSubmit={handleSubmit}>
@@ -91,7 +93,13 @@ function AccountProfileTab({
                   className="edit-input"
                   placeholder="Email"
                   autoComplete="email"
+                  disabled={!canEditEmail || isSaving}
                 />
+                {!canEditEmail && (
+                  <small className="field-hint">
+                    Please set a password first before changing your email.
+                  </small>
+                )}
               </div>
             </div>
 

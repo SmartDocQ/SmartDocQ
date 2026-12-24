@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { renderAsync } from "docx-preview";
 import { useToast } from "./Toast/ToastContext";
 import { apiFetch } from "../config";
+import { downloadDocument } from "../Services/DocumentService";
 import SpreadsheetPreview from "./SpreadsheetPreview";
 import "./Preview.css";
 
@@ -331,29 +333,35 @@ function PreviewRenderer({ file, fileUrl, documentId, filename, onTextSaved }) {
     return <SpreadsheetPreview documentId={documentId} fileType={extension} />;
   }
 
-  // Word preview fallback
+  // Word (.docx) client-side preview
   if (
-    type === "application/msword" ||
     type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-    extension === "doc" ||
     extension === "docx"
   ) {
     return (
-      <div className="preview-fallback">
-        <div className="fallback-icon">📝</div>
-        <p>Word Document</p>
-        <p className="fallback-subtitle">Converting to PDF for preview...</p>
-        <div className="loading-spinner" style={{margin: "10px auto"}}></div>
-        <a href={fileUrl} target="_blank" rel="noreferrer" className="fallback-link">
-          Open in Word
-        </a>
-      </div>
+      <DocxPreview
+        file={file}
+        fileUrl={fileUrl}
+        documentId={documentId}
+        filename={filename}
+      />
+    );
+  }
+
+  // Legacy Word (.doc) fallback
+  if (type === "application/msword" || extension === "doc") {
+    return (
+      <DocUnsupportedFallback
+        file={file}
+        fileUrl={fileUrl}
+        documentId={documentId}
+        filename={filename}
+      />
     );
   }
 
   return (
     <div className="preview-fallback">
-      <div className="fallback-icon">📄</div>
       <p>Preview not available</p>
       <p className="fallback-subtitle">For this file type</p>
     </div>
@@ -503,6 +511,465 @@ function PlainTextPreview({ file, documentId, filename, onTextSaved }) {
       ) : (
         <pre className="txt-preview">{text}</pre>
       )}
+    </div>
+  );
+}
+
+const DOCX_LOAD_TIMEOUT_MS = 30000;
+const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+const SAFE_IMAGE_DATA_URL_RE = /^data:image\/(png|jpe?g|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i;
+
+function isSafeLinkHref(rawValue) {
+  if (!rawValue) return false;
+  const trimmed = String(rawValue).replace(/[\u0000-\u0020]+/g, "");
+  if (!trimmed) return false;
+  if (trimmed.startsWith("#")) return true;
+  try {
+    const parsed = new URL(trimmed, window.location.origin);
+    return SAFE_LINK_PROTOCOLS.has(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function isSafeMediaSrc(rawValue) {
+  if (!rawValue) return false;
+  const trimmed = String(rawValue).trim();
+  if (SAFE_IMAGE_DATA_URL_RE.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed, window.location.origin);
+    return parsed.protocol === "blob:" || parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeDocxContainer(container) {
+  if (!container) return;
+
+  const blockedTags = container.querySelectorAll(
+    "script, iframe, object, embed, form, base, meta, link"
+  );
+  blockedTags.forEach((node) => node.remove());
+
+  const allElements = container.querySelectorAll("*");
+  allElements.forEach((el) => {
+    Array.from(el.attributes).forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith("on") || name === "srcdoc") {
+        el.removeAttribute(attr.name);
+        return;
+      }
+
+      if (name === "href" || name === "xlink:href" || name === "formaction") {
+        if (!isSafeLinkHref(attr.value)) {
+          el.removeAttribute(attr.name);
+        } else if (el.tagName === "A" && !String(attr.value).trim().startsWith("#")) {
+          el.setAttribute("target", "_blank");
+          el.setAttribute("rel", "noopener noreferrer");
+        }
+        return;
+      }
+
+      if (name === "src" || name === "poster" || name === "action") {
+        if (!isSafeMediaSrc(attr.value)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    });
+  });
+}
+
+async function triggerFileDownload(documentId, file, fileUrl, filename, showToast) {
+  const downloadName = filename || file?.name || "document";
+  try {
+    if (documentId) {
+      const res = await downloadDocument(documentId);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = downloadName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+
+    if (fileUrl) {
+      const a = document.createElement("a");
+      a.href = fileUrl;
+      a.download = downloadName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+
+    throw new Error("Download unavailable for this file");
+  } catch (err) {
+    showToast?.(err?.message || "Failed to download document", { type: "error" });
+  }
+}
+
+function DocUnsupportedFallback({ file, fileUrl, documentId, filename }) {
+  const { showToast } = useToast();
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      await triggerFileDownload(documentId, file, fileUrl, filename, showToast);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div className="preview-fallback">
+      <p>Preview isn&apos;t available for .doc files</p>
+      <p className="fallback-subtitle">Download the document to view it locally.</p>
+      <button
+        type="button"
+        className="fallback-link fallback-button"
+        onClick={handleDownload}
+        disabled={downloading}
+      >
+        {downloading ? "Downloading..." : "Download File"}
+      </button>
+    </div>
+  );
+}
+
+function hideEmptyDocxSections(container) {
+  if (!container) return;
+  const sections = container.querySelectorAll(".docx-wrapper > section.docx");
+  sections.forEach((section) => {
+    const bodyChildren = Array.from(section.children).filter((child) => {
+      const tag = child.tagName;
+      return tag !== "HEADER" && tag !== "FOOTER" && tag !== "STYLE";
+    });
+
+    const hasRealContent = bodyChildren.some((el) => {
+      const text = (el.textContent || "").replace(/\u00a0/g, " ").trim();
+      if (text.length > 0) return true;
+      const mediaSelector =
+        "img, table, svg, canvas, math, object, picture, video, [class*='drawing'], [class*='omml'], [class*='math']";
+      return el.matches(mediaSelector) || Boolean(el.querySelector(mediaSelector));
+    });
+
+    if (!hasRealContent) {
+      section.style.display = "none";
+    }
+  });
+}
+
+function scaleOversizedDocxTables(container) {
+  if (!container) return;
+  const sections = container.querySelectorAll(".docx-wrapper > section.docx");
+  sections.forEach((section) => {
+    const style = window.getComputedStyle(section);
+    const padLeft = parseFloat(style.paddingLeft) || 0;
+    const padRight = parseFloat(style.paddingRight) || 0;
+    const contentWidth = Math.max(120, section.clientWidth - padLeft - padRight);
+
+    const tables = section.querySelectorAll("table");
+    tables.forEach((table) => {
+      if (table.parentElement?.closest("table")) return;
+      const tableWidth = table.scrollWidth || table.offsetWidth;
+      if (tableWidth > contentWidth + 1) {
+        const ratio = contentWidth / tableWidth;
+        table.style.transformOrigin = "top left";
+        table.style.transform = `scale(${ratio})`;
+        table.style.marginBottom = `${Math.round(table.offsetHeight * (ratio - 1))}px`;
+      }
+    });
+  });
+}
+
+function DocxPreview({ file, fileUrl, documentId, filename }) {
+  const { showToast } = useToast();
+  const scrollRef = useRef(null);
+  const stageRef = useRef(null);
+  const [status, setStatus] = useState("loading");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
+  const [fitScale, setFitScale] = useState(1);
+  const [customScale, setCustomScale] = useState(null); // null => Fit to width
+
+  const activeScale = customScale ?? fitScale;
+  const isZoomedBeyondFit = customScale !== null && customScale > fitScale + 0.005;
+
+  const measureAndFit = () => {
+    const scrollEl = scrollRef.current;
+    const stageEl = stageRef.current;
+    if (!scrollEl || !stageEl) return;
+
+    const wrapper = stageEl.querySelector(".docx-wrapper");
+    const target = wrapper || stageEl;
+    const w = target.scrollWidth || stageEl.scrollWidth;
+    const h = target.scrollHeight || stageEl.scrollHeight;
+    if (!w || !h) return;
+
+    setNaturalSize((prev) =>
+      prev.width === w && prev.height === h ? prev : { width: w, height: h }
+    );
+
+    // 20px left + 20px right padding + 4px safety margin for vertical scrollbar
+    const availableWidth = Math.max(180, scrollEl.clientWidth - 44);
+    const nextFit = Math.min(1, Math.floor((availableWidth / w) * 1000) / 1000);
+    setFitScale(nextFit);
+  };
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    measureAndFit();
+    const rafId = requestAnimationFrame(() => measureAndFit());
+
+    const scrollEl = scrollRef.current;
+    if (!scrollEl || typeof ResizeObserver === "undefined") {
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    const ro = new ResizeObserver(() => {
+      measureAndFit();
+    });
+    ro.observe(scrollEl);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [status]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timedOut = false;
+    const controller = new AbortController();
+
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, DOCX_LOAD_TIMEOUT_MS);
+
+    const loadDocx = async () => {
+      setStatus("loading");
+      setErrorMessage("");
+      setCustomScale(null);
+      setNaturalSize({ width: 0, height: 0 });
+
+      try {
+        let arrayBuffer;
+        if (documentId) {
+          const res = await apiFetch(`/api/document/${documentId}/download`, {
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            const errPayload = await res.json().catch(() => ({}));
+            throw new Error(
+              errPayload.message || errPayload.error || "Failed to load Word document"
+            );
+          }
+          arrayBuffer = await res.arrayBuffer();
+        } else if (file instanceof File) {
+          arrayBuffer = await file.arrayBuffer();
+        } else {
+          throw new Error("Document source unavailable");
+        }
+
+        if (cancelled || timedOut) return;
+
+        const container = stageRef.current;
+        if (!container) {
+          throw new Error("Preview container unavailable");
+        }
+
+        container.innerHTML = "";
+        await renderAsync(arrayBuffer, container, null, {
+          className: "docx",
+          inWrapper: true,
+          ignoreWidth: false,
+          ignoreHeight: true,
+          ignoreFonts: false,
+          breakPages: true,
+          ignoreLastRenderedPageBreak: true,
+          renderHeaders: true,
+          renderFooters: false,
+          useBase64URL: true,
+        });
+
+        if (cancelled || timedOut) return;
+        sanitizeDocxContainer(container);
+        hideEmptyDocxSections(container);
+        scaleOversizedDocxTables(container);
+        setStatus("ready");
+      } catch (err) {
+        if (cancelled) return;
+        if (stageRef.current) {
+          stageRef.current.innerHTML = "";
+        }
+        setStatus("error");
+        if (timedOut) {
+          setErrorMessage("Preview timed out after 30 seconds.");
+        } else if (err?.name === "AbortError") {
+          setErrorMessage("Preview request was cancelled.");
+        } else {
+          setErrorMessage(err?.message || "Failed to render Word document.");
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    };
+
+    loadDocx();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [documentId, file]);
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      await triggerFileDownload(documentId, file, fileUrl, filename, showToast);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleZoomOut = () => {
+    setCustomScale((prev) => {
+      const current = prev ?? fitScale;
+      return Math.max(0.25, Number((current - 0.15).toFixed(2)));
+    });
+  };
+
+  const handleZoomIn = () => {
+    setCustomScale((prev) => {
+      const current = prev ?? fitScale;
+      return Math.min(2.5, Number((current + 0.15).toFixed(2)));
+    });
+  };
+
+  const handleZoomFit = () => {
+    setCustomScale(null);
+  };
+
+  const zoomPercent = Math.round(activeScale * 100);
+  const scaledWidth = naturalSize.width ? Math.floor(naturalSize.width * activeScale) : undefined;
+  const scaledHeight = naturalSize.height ? Math.ceil(naturalSize.height * activeScale) : undefined;
+
+  return (
+    <div className="docx-preview-root">
+      {status === "ready" && (
+        <div className="docx-toolbar">
+          <div className="docx-toolbar-left" />
+
+          <div className="docx-toolbar-center">
+            <button
+              type="button"
+              className="docx-tool-btn"
+              onClick={handleZoomOut}
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="docx-tool-btn"
+              onClick={handleZoomIn}
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="docx-toolbar-right">
+            <button
+              type="button"
+              className="docx-tool-btn docx-zoom-pct-btn"
+              onClick={handleZoomFit}
+              title="Fit to width"
+              aria-label={`Zoom ${zoomPercent} percent, click to fit width`}
+            >
+              {zoomPercent}%
+            </button>
+            <button
+              type="button"
+              className="docx-tool-btn"
+              onClick={handleDownload}
+              disabled={downloading}
+              title="Download document"
+              aria-label="Download document"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {status === "loading" && (
+        <div className="preview-loading">
+          <div className="loading-spinner"></div>
+          <p>Loading Word document...</p>
+          <p className="loading-subtitle">Preparing preview</p>
+        </div>
+      )}
+
+      {status === "error" && (
+        <div className="preview-fallback">
+          <p>Unable to preview document</p>
+          <p className="fallback-subtitle">{errorMessage}</p>
+          <button
+            type="button"
+            className="fallback-link fallback-button"
+            onClick={handleDownload}
+            disabled={downloading}
+          >
+            {downloading ? "Downloading..." : "Download File"}
+          </button>
+        </div>
+      )}
+
+      <div
+        ref={scrollRef}
+        className={`docx-preview-scroll${isZoomedBeyondFit ? " docx-zoomed" : ""}${
+          status === "ready" ? "" : " docx-preview-hidden"
+        }`}
+      >
+        <div
+          className="docx-zoom-sizer"
+          style={
+            scaledWidth && scaledHeight
+              ? { width: `${scaledWidth}px`, height: `${scaledHeight}px` }
+              : undefined
+          }
+        >
+          <div
+            ref={stageRef}
+            className="docx-zoom-stage"
+            style={{
+              transform: `scale(${activeScale})`,
+              transformOrigin: "top left",
+              width: naturalSize.width ? `${naturalSize.width}px` : undefined,
+            }}
+          />
+        </div>
+      </div>
     </div>
   );
 }

@@ -150,6 +150,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        hasPassword: Boolean(user.password),
         avatar: user.avatar,
         isAdmin: user.isAdmin || false,
         role: user.role || "user",
@@ -238,6 +239,7 @@ router.post("/reset-password", passwordResetLimiter, validate(resetPasswordSchem
     }
 
     user.password = await bcrypt.hash(password, 10);
+    user.emailVerified = true;
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
     user.lastPasswordChange = new Date();
@@ -309,6 +311,7 @@ router.get("/verify", verifyToken, (req, res) => {
   return sendSuccess(res, 200, { 
     valid: true, 
     userId: req.userId,
+    hasPassword: Boolean(req.user?.password),
     csrfToken: req.csrfToken
   });
 });
@@ -409,11 +412,19 @@ router.put("/me", verifyToken, verifyCsrf, validate(updateMeSchema), async (req,
       if (nextEmail === user.email) {
         return sendError(res, 400, "New email must be different from current email");
       }
+      if (!user.password) {
+        return sendError(res, 400, "Please set a password first before changing your email.");
+      }
       const existing = await User.findOne({ email: nextEmail });
       if (existing && existing._id.toString() !== user._id.toString()) {
         return sendError(res, 400, "Email already in use");
       }
       user.email = nextEmail;
+      user.emailVerified = false;
+      if (user.googleId) {
+        user.googleId = undefined;
+        user.authProvider = "local";
+      }
     }
 
     // Update password with 3 changes allowed per 24h, then cooldown until window resets
@@ -459,6 +470,8 @@ router.put("/me", verifyToken, verifyCsrf, validate(updateMeSchema), async (req,
       id: user._id,
       name: user.name,
       email: user.email,
+      emailVerified: Boolean(user.emailVerified),
+      hasPassword: Boolean(user.password),
       avatar: user.avatar,
       createdAt: user.createdAt,
       lastLogin: user.lastLogin,
@@ -540,7 +553,7 @@ router.post('/google', loginLimiter, validate(googleSchema), async (req, res) =>
     const { credential } = req.validated.body; // Google JWT token from @react-oauth/google
     
     // Verify Google login and find or create the user in the database
-    const user = await verifyGoogleLogin(credential);
+    const { user, passwordRemoved } = await verifyGoogleLogin(credential);
 
     // Block if deactivated
     if (user.isActive === false) {
@@ -551,22 +564,36 @@ router.post('/google', loginLimiter, validate(googleSchema), async (req, res) =>
     const { token, csrfToken } = await createSession(user, req);
 
     setAuthCookie(res, token, csrfToken);
-    return sendSuccess(res, 200, {
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
+    const message = passwordRemoved
+      ? "Signed in with Google. Your previous password was removed because your email was not verified yet—you can set a new password anytime in Profile."
+      : undefined;
+
+    return sendSuccess(
+      res,
+      200,
+      {
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          emailVerified: Boolean(user.emailVerified),
+          hasPassword: Boolean(user.password),
+          avatar: user.avatar,
+          isAdmin: user.isAdmin || false,
+          role: user.role || 'user',
+          createdAt: user.createdAt,
+          lastLogin: user.lastLogin,
+        },
+        csrfToken,
         isAdmin: user.isAdmin || false,
-        role: user.role || 'user',
-        createdAt: user.createdAt,
-        lastLogin: user.lastLogin,
+        passwordRemoved,
       },
-      csrfToken,
-      isAdmin: user.isAdmin || false,
-    });
+      message
+    );
   } catch (err) {
     logger.error({ err }, "Google auth error");
-    return sendError(res, 500, 'Google authentication failed');
+    const status = err?.status || 500;
+    const msg = err?.status ? err.message : 'Google authentication failed';
+    return sendError(res, status, msg);
   }
 });

@@ -130,8 +130,3 @@ export async function downloadDocument(documentId) {
 
   return res;
 }
-
-export function getPythonPreviewUrl(id) {
-  if (!id) throw new Error("Missing document preview ID");
-  return `/api/document/preview/${id}.pdf`;
-}

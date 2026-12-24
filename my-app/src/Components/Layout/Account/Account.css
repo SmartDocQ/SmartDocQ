@@ -1,17 +1,17 @@
 :root {
-  --bg-deep: #000000;
-  --bg-surface: #000000;
-  --bg-elevated: #000000;
-  --border-subtle: rgba(255, 255, 255, 0.15);
-  --border-active: rgba(255, 255, 255, 0.28);
-  --text-primary: #ffffff;
-  --text-secondary: rgba(255, 255, 255, 0.75);
-  --text-tertiary: rgba(255, 255, 255, 0.45);
-  --accent-white: #ffffff;
-  --danger: #ff4d4d;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 20px;
+  --bg-deep: #0c0e11;
+  --bg-surface: #101316;
+  --bg-elevated: #14171b;
+  --border-subtle: rgba(241, 240, 235, 0.14);
+  --border-active: #7F9C93;
+  --text-primary: #F1F0EB;
+  --text-secondary: #B8B8B2;
+  --text-tertiary: #92928C;
+  --accent-white: #F1F0EB;
+  --danger: #d94848;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --font-sans: "Outfit", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
@@ -23,16 +23,13 @@
 .account-overlay {
   position: fixed;
   inset: 0;
-  background:
-    radial-gradient(circle at top left, rgba(255, 255, 255, 0.04), transparent 60%),
-    radial-gradient(circle at bottom right, rgba(148, 163, 184, 0.06), transparent 55%),
-    rgba(0, 0, 0, 0.9);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 3500;
   padding: 20px;
   opacity: 0;
   animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -43,7 +40,7 @@
 }
 
 .account-container {
-  background: #000000;
+  background: linear-gradient(145deg, rgba(16, 18, 21, 0.96), rgba(10, 11, 13, 0.98));
   color: var(--text-primary);
   width: min(840px, 92vw);
   max-width: 100%;
@@ -51,7 +48,7 @@
   max-height: 80vh;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.95);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
   display: flex;
   overflow: hidden;
   transform: scale(0.98) translateY(10px);
@@ -70,8 +67,8 @@
 
 .sidebar {
   width: 250px;
-  background: #050507;
-  border-right: 1px solid var(--border-subtle);
+  background: rgba(10, 11, 12, 0.55);
+  border-right: 1px solid rgba(241, 240, 235, 0.12);
   padding: 28px 18px;
   display: flex;
   flex-direction: column;
@@ -87,9 +84,9 @@
   padding: 24px 16px;
   margin: 0 0 16px 0;
   border-radius: var(--radius-md);
-  background: #000000;
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  background: rgba(241, 240, 235, 0.02);
+  border: 1px solid rgba(241, 240, 235, 0.12);
+  box-shadow: none;
 }
 
 .avatar-wrapper {
@@ -185,10 +182,10 @@
 }
 
 .menu-btn.active {
-  background: rgba(255, 255, 255, 0.06);
-  color: #ffffff;
-  border-color: var(--border-subtle);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  background: rgba(127, 156, 147, 0.1);
+  color: #F1F0EB;
+  border-color: rgba(127, 156, 147, 0.35);
+  box-shadow: none;
 }
 
 .menu-btn.active::before {
@@ -198,7 +195,7 @@
   top: 25%;
   bottom: 25%;
   width: 3px;
-  background: #ffffff;
+  background: #7F9C93;
   border-radius: 99px;
 }
 
@@ -212,7 +209,7 @@
   padding: 40px 48px;
   overflow-y: auto;
   position: relative;
-  background: #000000;
+  background: transparent;
 }
 
 /* Custom Scrollbar */
@@ -281,21 +278,21 @@
 }
 
 .edit-input {
-  background: #000000;
+  background: rgba(241, 240, 235, 0.03);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   padding: 12px 16px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: 0.95rem;
   font-family: var(--font-sans);
   width: 100%;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .edit-input:focus {
   outline: none;
-  border-color: #ffffff;
-  background: #000000;
+  border-color: #7F9C93;
+  background: rgba(241, 240, 235, 0.05);
 }
 
 .edit-input::placeholder {
@@ -438,25 +435,25 @@
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.85);
+  background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2000;
+  z-index: 3600;
   animation: fadeIn 0.2s ease forwards;
 }
 
 .modal-container {
-  background: #000000;
+  background: linear-gradient(145deg, rgba(16, 18, 21, 0.96), rgba(10, 11, 13, 0.98));
   border: 1px solid var(--border-subtle);
   padding: 32px;
   border-radius: var(--radius-lg);
   width: 100%;
   max-width: 400px;
   text-align: center;
-  box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.95);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
   animation: modalEntrance 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

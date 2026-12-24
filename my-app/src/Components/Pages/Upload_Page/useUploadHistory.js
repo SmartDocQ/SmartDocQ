@@ -3,12 +3,10 @@ import {
   deleteDocument,
   downloadDocument,
   fetchDocuments,
-  getPythonPreviewUrl,
   pinDocument,
   renameDocument,
   unpinDocument,
 } from "../../../Services/DocumentService";
-import { apiFetch } from "../../../config";
 import { fetchChatHistory } from "../../../Services/ChatService";
 import { validateFilename } from "./fileHelpers";
 import { mapDocumentFromApi } from "./documentMappers";
@@ -142,38 +140,25 @@ export default function useUploadHistory(showToast, setters) {
           showToast?.(`Showing converted PDF: ${item.name}`, { type: "info" });
         }
       } else {
-        const isWord =
+        const ext = (item.name || "").split(".").pop().toLowerCase();
+        const isDoc =
           item.type === "application/msword" ||
+          ext === "doc";
+        const isDocx =
           item.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-          /\.(docx?|DOCX?)$/.test(item.name || "");
+          ext === "docx";
 
-        if (isWord) {
-          try {
-            const previewUrl = getPythonPreviewUrl(resolvedId);
-            const previewRes = await apiFetch(previewUrl);
-
-            if (previewRes.ok) {
-              const blob = await previewRes.blob();
-              if (latestSelectionRef.current !== selectionId) return;
-              const f = new File([blob], item.name || "document.pdf", {
-                type: "application/pdf",
-              });
-              selectFile(f);
-            } else {
-              throw new Error("Preview not available");
-            }
-          } catch {
-            const res = await downloadDocument(resolvedId);
-            if (!res.ok) throw new Error("Failed to download document");
-
-            const blob = await res.blob();
-            if (latestSelectionRef.current !== selectionId) return;
-            const f = new File([blob], item.name || "document", {
-              type: item.type || blob.type || "application/octet-stream",
-            });
-
-            selectFile(f);
-          }
+        if (isDoc || isDocx) {
+          if (latestSelectionRef.current !== selectionId) return;
+          selectFile({
+            name: item.name,
+            type:
+              item.type ||
+              (isDocx
+                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : "application/msword"),
+            size: item.size,
+          });
         } else {
           const res = await downloadDocument(resolvedId);
           if (!res.ok) throw new Error("Failed to download document");

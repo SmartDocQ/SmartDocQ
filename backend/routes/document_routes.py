@@ -1,11 +1,8 @@
 import os
-import hashlib
-import importlib
-import tempfile
 import logging
 
 import requests
-from flask import Blueprint, request, jsonify, send_file
+from flask import Blueprint, request, jsonify
 
 from config import NODE_BASE_URL, SERVICE_TOKEN, NODE_FETCH_TIMEOUT, FLASK_DEBUG
 from db.chroma import collection
@@ -18,8 +15,6 @@ from utils.security import detect_sensitive
 document_bp = Blueprint("document", __name__)
 
 logger = logging.getLogger(__name__)
-
-pdf_cache = {}
 
 
 @document_bp.route("/api/index-from-atlas", methods=["POST"])
@@ -65,125 +60,6 @@ def index_from_atlas():
         return jsonify({"message": f"Indexed {added} chunks", "doc_id": doc_id, "requireConfirmation": False})
     except Exception as e:
         logger.exception("Unexpected error in /api/index-from-atlas")
-        message = str(e) if FLASK_DEBUG else "An unexpected server error occurred."
-        return jsonify({"error": message}), 500
-
-
-@document_bp.route("/api/convert/word-to-pdf", methods=["POST"])
-def convert_word_to_pdf():
-    try:
-        if "file" not in request.files:
-            return jsonify({"error": "No file provided"}), 400
-        file = request.files["file"]
-        if not file or file.filename == "":
-            return jsonify({"error": "No file selected"}), 400
-
-        data = file.read()
-        filename = file.filename or "document"
-        ext = (filename.rsplit(".", 1)[-1].lower() if "." in filename else "")
-        content_type = file.content_type or ""
-
-        if content_type not in (
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ) and ext not in ("doc", "docx"):
-            return jsonify({"error": "Not a Word document"}), 415
-
-        try:
-            docx2pdf = importlib.import_module("docx2pdf")
-        except Exception:
-            return jsonify({"error": "docx2pdf not installed on server"}), 501
-
-        from werkzeug.utils import secure_filename
-        from pathlib import Path
-        import uuid
-
-        safe_display_name = secure_filename(os.path.basename(filename or "document.docx"))
-        if not safe_display_name or not safe_display_name.lower().endswith((".docx", ".doc")):
-            safe_display_name = "document.docx"
-
-        with tempfile.TemporaryDirectory() as td:
-            ext = Path(safe_display_name).suffix.lower()
-            safe_name = f"{uuid.uuid4()}{ext}"
-            in_path = os.path.join(td, safe_name)
-            with open(in_path, "wb") as f:
-                f.write(data)
-            temp_pdf = os.path.join(td, "converted.pdf")
-            docx2pdf.convert(in_path, temp_pdf)
-            with open(temp_pdf, "rb") as f:
-                pdf_data = f.read()
-            from flask import current_app
-            out_filename = safe_display_name.rsplit(".", 1)[0] + ".pdf"
-            response = current_app.response_class(
-                pdf_data,
-                mimetype="application/pdf",
-                headers={"Content-Disposition": f'attachment; filename="{out_filename}"'},
-            )
-            return response
-    except Exception as e:
-        logger.exception("Unexpected error in /api/convert/word-to-pdf")
-        message = str(e) if FLASK_DEBUG else "An unexpected server error occurred."
-        return jsonify({"error": message}), 500
-
-
-@document_bp.route("/api/document/preview/<doc_id>.pdf", methods=["GET"])
-def preview_word_as_pdf(doc_id):
-    try:
-        cache_key = f"pdf_preview_{doc_id}"
-        if cache_key in pdf_cache:
-            cached_path = pdf_cache[cache_key]
-            if os.path.exists(cached_path):
-                return send_file(cached_path, mimetype="application/pdf", as_attachment=False, download_name="preview.pdf")
-            else:
-                del pdf_cache[cache_key]
-
-        ok, filename, mimetype, data = fetch_doc_from_node(doc_id)
-        if not ok:
-            return jsonify({"error": filename}), 404
-
-        ext = (filename.rsplit(".", 1)[-1].lower() if "." in filename else "")
-        if mimetype not in (
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ) and ext not in ("doc", "docx"):
-            return jsonify({"error": "Not a Word document"}), 415
-
-        try:
-            docx2pdf = importlib.import_module("docx2pdf")
-        except Exception:
-            return jsonify({"error": "docx2pdf not installed on server"}), 501
-
-        cache_dir = os.path.join(os.getcwd(), "pdf_cache")
-        os.makedirs(cache_dir, exist_ok=True)
-        content_hash = hashlib.md5(data).hexdigest()[:8]
-        cached_pdf = os.path.join(cache_dir, f"{doc_id}_{content_hash}.pdf")
-
-        if os.path.exists(cached_pdf):
-            pdf_cache[cache_key] = cached_pdf
-            return send_file(cached_pdf, mimetype="application/pdf", as_attachment=False, download_name="preview.pdf")
-
-        from werkzeug.utils import secure_filename
-        from pathlib import Path
-        import uuid
-
-        safe_display_name = secure_filename(os.path.basename(filename or "document.docx"))
-        if not safe_display_name or not safe_display_name.lower().endswith((".docx", ".doc")):
-            safe_display_name = "document.docx"
-
-        with tempfile.TemporaryDirectory() as td:
-            ext = Path(safe_display_name).suffix.lower()
-            safe_name = f"{uuid.uuid4()}{ext}"
-            in_path = os.path.join(td, safe_name)
-            with open(in_path, "wb") as f:
-                f.write(data)
-            temp_pdf = os.path.join(td, "preview.pdf")
-            docx2pdf.convert(in_path, temp_pdf)
-            import shutil
-            shutil.copy2(temp_pdf, cached_pdf)
-            pdf_cache[cache_key] = cached_pdf
-            return send_file(cached_pdf, mimetype="application/pdf", as_attachment=False, download_name="preview.pdf")
-    except Exception as e:
-        logger.exception("Unexpected error in /api/document/preview/<doc_id>.pdf")
         message = str(e) if FLASK_DEBUG else "An unexpected server error occurred."
         return jsonify({"error": message}), 500
 

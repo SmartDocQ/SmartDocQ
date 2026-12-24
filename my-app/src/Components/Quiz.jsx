@@ -214,7 +214,7 @@ const Quiz = ({ docId, onClose }) => {
     <div className="quiz-backdrop">
       <div className="quiz-container">
         <div className="quiz-header">
-          <h2>📝 Quiz</h2>
+          <h2>SmartQuiz</h2>
           <button className="close-btn" onClick={onClose} aria-label="Close quiz">✕</button>
         </div>
 

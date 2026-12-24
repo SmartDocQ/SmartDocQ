@@ -2,24 +2,14 @@ import React from "react";
 import Lottie from "lottie-react";
 import errorAnimation from "./assets/404-Error.json";
 import { useAuth } from "../Layout/Navbar/useAuth";
+import PageLoader from "../PageLoader";
 import "./RequireAuth.css";
 
 const RequireAuth = ({ children }) => {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div style={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        height: "100vh",
-        background: "#0a0a0a",
-        color: "#e0e0e0"
-      }}>
-        Loading...
-      </div>
-    );
+    return <PageLoader subtitle="Verifying your session…" />;
   }
 
   if (!user) {

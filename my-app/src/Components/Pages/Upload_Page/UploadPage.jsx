@@ -15,7 +15,6 @@ import useUploadChat from "./useUploadChat";
 import {
   uploadBatchDocuments,
   uploadSingleDocument,
-  downloadDocument,
 } from "../../../Services/DocumentService";
 
 import { buildCurrentDocFromUpload } from "./documentMappers";
@@ -141,48 +140,14 @@ const UploadPage = () => {
 
       if (useBatch) {
         const count = Array.isArray(data.items) ? data.items.length : selected.length;
-        const convertedCount = Array.isArray(data.items)
-          ? data.items.filter((item) => item.converted).length
-          : 0;
-
-        let message = `Uploaded ${count} file(s)`;
-        if (convertedCount > 0) {
-          message += ` (${convertedCount} Word document${convertedCount > 1 ? "s" : ""} converted to PDF)`;
-        }
-
-        showToast?.(message, { type: "success" });
+        showToast?.(`Uploaded ${count} file(s)`, { type: "success" });
       } else {
         const f0 = selected[0];
-        let message = `Uploaded ${f0.name}`;
-        if (data.converted) message += " (converted to PDF)";
-
-        showToast?.(message, { type: "success" });
+        showToast?.(`Uploaded ${f0.name}`, { type: "success" });
 
         const currentDocData = buildCurrentDocFromUpload(f0, data);
         setCurrentDoc(currentDocData);
         setUploaded(true);
-
-        if (data.converted) {
-          try {
-            const uploadedDocId = resolveDocId(data) || resolveDocId(currentDocData);
-            if (!uploadedDocId) {
-              throw new Error("Missing document ID for converted PDF");
-            }
-
-            const downloadRes = await downloadDocument(uploadedDocId);
-            const blob = await downloadRes.blob();
-            const previewFile = new File([blob], currentDocData.name || "document.pdf", {
-              type: "application/pdf",
-            });
-            selectFile(previewFile);
-            setIsPreviewOpen(true);
-            showToast?.(`Displaying converted PDF: ${currentDocData.name}`, { type: "info" });
-          } catch (err) {
-            if (process.env.NODE_ENV !== "production") {
-              console.error("Error loading converted PDF:", err);
-            }
-          }
-        }
       }
 
       clearSelectedFiles();

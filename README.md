@@ -1,28 +1,38 @@
+<div align="center">
+
 # SmartDocQ — AI Document Assistant
 
-**Live Demo:** [https://smartdocq.vercel.app](https://smartdocq.vercel.app)
+**Full-stack document intelligence platform for uploading, indexing, searching, editing, and querying documents.**
 
-SmartDocQ is a full-stack document intelligence platform for uploading, indexing, searching, editing, and querying documents. It combines semantic vector retrieval, BM25 lexical search, and Reciprocal Rank Fusion (RRF), with a task-aware LLM routing layer for generation and provider fallback.
+[![Live Demo](https://img.shields.io/badge/Live_Demo-smartdocq.vercel.app-0F172A?style=for-the-badge&logo=vercel&logoColor=white)](https://smartdocq.vercel.app)
+[![React](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](#technology-stack)
+[![Node.js](https://img.shields.io/badge/Express-5-064E3B?style=for-the-badge&logo=node.js&logoColor=white)](#technology-stack)
+[![Flask](https://img.shields.io/badge/Flask-3-1E1B4B?style=for-the-badge&logo=flask&logoColor=white)](#technology-stack)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](#technology-stack)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-Vectors-F59E0B?style=for-the-badge)](#technology-stack)
+
+[Features](#features) · [Architecture](#system-architecture) · [Tech Stack](#technology-stack) · [Indexing Pipeline](#pdf-indexing-pipeline) · [Benchmarks](#benchmarking) · [Local Setup](#local-setup-instructions) · [Contributors](#contributors)
+
+</div>
+
+---
+
+SmartDocQ combines semantic vector retrieval, BM25 lexical search, and Reciprocal Rank Fusion (RRF), with a task-aware LLM routing layer for generation and provider fallback.
 
 ## Features
 
-### Core AI Features
-- **AI-Powered Chat**: Hybrid RAG-based question answering using Vector Search + BM25 + RRF Fusion.
-- **Interactive Spreadsheet Editing**: Edit CSV and Excel (XLSX) documents directly in the browser. SmartDocQ incrementally synchronizes affected table and paragraph chunks without rebuilding the entire document index.
-- **Quiz Generation**: Automatic creation of multiple-choice, true/false, and short-answer questions from document content.
-- **Flashcard Creation**: Smart extraction of key concepts and definitions for effective learning and revision.
-- **Text Summarization**: Concise summaries of document content for quick comprehension.
-
-### Indexing & Retrieval
-- **Contextual document embeddings**: Prepend document title, hierarchical headings, and page ranges before embedding, improving retrieval quality while preserving the original chunk text for generation.
-- **Multi-Format Support**: Upload and process PDF, DOCX, TXT, CSV, and XLSX files.
-- **Token-Aware Chunking**: Heading-aware section tracing and token bounds packing with tiktoken.
-- **Hybrid Retrieval**: Dense vector search + version-isolated BM25 lexical search combined with Reciprocal Rank Fusion (RRF, $k=60$).
-- **Spreadsheet-Aware Indexing**: Cell-level incremental sync updates affected semantic vectors and lexical indexes without full re-indexing.
-- **Atomic Shadow Indexing**: Versioned builds with compare-and-swap (CAS) activation and automated rollback.
-- **Index-State Bloom Filter**: Process-local Counting Bloom filter for non-authoritative fast negative rejection.
+| Core AI Features | Indexing & Retrieval |
+| :--- | :--- |
+| **AI-Powered Chat** — Hybrid RAG-based question answering using Vector Search + BM25 + RRF Fusion. | **Contextual Document Embeddings** — Prepend document title, hierarchical headings, and page ranges before embedding, improving retrieval quality while preserving the original chunk text for generation. |
+| **Interactive Spreadsheet Editing** — Edit CSV and Excel (XLSX) documents directly in the browser. SmartDocQ incrementally synchronizes affected table and paragraph chunks without rebuilding the entire document index. | **Multi-Format Support** — Upload and process PDF, DOCX, TXT, CSV, and XLSX files. |
+| **Quiz Generation** — Automatic creation of multiple-choice, true/false, and short-answer questions from document content. | **Token-Aware Chunking** — Heading-aware section tracing and token bounds packing with tiktoken. |
+| **Flashcard Creation** — Smart extraction of key concepts and definitions for effective learning and revision. | **Hybrid Retrieval** — Dense vector search + version-isolated BM25 lexical search combined with Reciprocal Rank Fusion (RRF, $k=60$). |
+| **Text Summarization** — Concise summaries of document content for quick comprehension. | **Spreadsheet-Aware Indexing** — Cell-level incremental sync updates affected semantic vectors and lexical indexes without full re-indexing. |
+| | **Atomic Shadow Indexing** — Versioned builds with compare-and-swap (CAS) activation and automated rollback. |
+| | **Index-State Bloom Filter** — Process-local Counting Bloom filter for non-authoritative fast negative rejection. |
 
 ### Security
+
 - **HTTP-only Cookie Authentication**: JWT session tokens are stored in HTTP-only cookies and validated against server-side session state, with role-based access control.
 - **CSRF Protection**: State-changing requests use CSRF protection with Origin/Referer validation.
 - **Server-Side Input Validation**: API inputs are validated before business logic or database access.
@@ -32,9 +42,11 @@ SmartDocQ is a full-stack document intelligence platform for uploading, indexing
 - **Prompt Injection & Context Sanitization**: User questions are checked against injection/jailbreak heuristics, while retrieved document content is treated as untrusted input and sanitized before LLM processing.
 - **Document Hashing & Deduplication**: SHA-256 document fingerprints prevent unnecessary duplicate processing.
 
+> [!NOTE]
 > Detailed security architecture, implementation, threat considerations, and testing are documented in [`SECURITY.md`](SECURITY.md).
 
 ### Administration
+
 - **User Management**: Comprehensive admin dashboard for user oversight and role assignment.
 - **Document Analytics**: Track document uploads, processing status, and usage statistics.
 - **Report Management**: Handle user feedback and support inquiries efficiently.
@@ -119,27 +131,13 @@ graph TD
 
 ## Technology Stack
 
-### Frontend
-- **React 19**: SPA component architecture with React Router 7, i18next, GSAP, Lottie, and Focus Trap React.
-
-### Backend (Node.js)
-- **Node.js & Express 5**: API server, Mongoose 8 ODM, Pino logging, Helmet security, compression, and express-rate-limit.
-- **Authentication**: JWT stored in an `httpOnly` cookie verified against server-side session state (`UserSession`).
-
-### AI & Retrieval (Python / Flask)
-- **Flask 3**: Microservice for document processing, RAG pipelines, and LLM routing.
-- **LLM Router**: Task-aware provider routing with provider and model fallback.
-- **Vector & Lexical Retrieval**: ChromaDB (`gemini-embedding-2`), in-memory BM25 lexical search, and Reciprocal Rank Fusion (RRF, $k=60$).
-
-### Document Processing
-- **PyMuPDF4LLM & PyMuPDF (fitz)**: Layout-aware structural Markdown extraction.
-- **PyPDF2**: Backup plain-text PDF parser.
-- **python-docx & openpyxl**: Microsoft Word and Excel spreadsheet parsing.
-- **tiktoken**: BPE token packing and section chunking bounds.
-
-### Primary Storage
-- **MongoDB Atlas**: User accounts, document metadata, file chunks, and server session state.
-- **ChromaDB**: Local persistent vector database for document embeddings.
+| Layer | Technologies & Libraries |
+| :--- | :--- |
+| **Frontend** | **React 19**, React Router 7, i18next, GSAP, Lottie, Focus Trap React |
+| **Backend (Node.js)** | **Node.js & Express 5**, Mongoose 8 ODM, Pino logging, Helmet, compression, express-rate-limit, JWT (`httpOnly` cookie + `UserSession` validation) |
+| **AI & Retrieval (Python / Flask)** | **Flask 3**, task-aware LLM Router (with provider & model fallback), ChromaDB (`gemini-embedding-2`), in-memory BM25 lexical search, Reciprocal Rank Fusion (RRF, $k=60$) |
+| **Document Processing** | **PyMuPDF4LLM & PyMuPDF (`fitz`)**, **PyPDF2** (backup plain-text PDF parser), **python-docx & openpyxl** (Word & Excel parsing), **tiktoken** (BPE token packing & chunking bounds) |
+| **Primary Storage** | **MongoDB Atlas** (user accounts, document metadata, file chunks, server session state), **ChromaDB** (local persistent vector database) |
 
 ---
 
@@ -176,7 +174,7 @@ Each generation tracks the embedding model, pipeline version, chunking version, 
 Retrieval is always performed against the currently active index generation, ensuring background reindexing never interrupts user queries.
 
 SmartDocQ uses a Hybrid RAG pipeline that combines:
-- **Semantic vector retrieval** (ChromaDB + gemini-embedding-2)
+- **Semantic vector retrieval** (ChromaDB + `gemini-embedding-2`)
 - **Version-isolated BM25 lexical retrieval** with in-memory caching
 - **Reciprocal Rank Fusion (RRF)**
 - **Table-aware ranking**
@@ -189,144 +187,170 @@ This approach improves both semantic understanding and exact-match retrieval for
 SmartDocQ includes separate empirical benchmark suites for retrieval quality, index decision path performance, and PDF extraction:
 
 #### Retrieval Benchmark (BEIR SciFact Corpus, 300 Queries)
-- **Hybrid Dense + BM25 + RRF (Baseline)**: nDCG@5 = **0.8294**, MRR@5 = **0.8092**, Recall@5 = **0.9146**, Retrieval Latency = **149.09 ms**.
-- **RRF + BGE Reranker (`BAAI/bge-reranker-base`)**: nDCG@5 = **0.7337** (-11.53%), MRR@5 = **0.7107** (-12.18%), Recall@5 = **0.8331** (-8.91%), Retrieval Latency = **15,373.12 ms** (+15.24s cross-encoder latency).
+
+| Configuration | nDCG@5 | MRR@5 | Recall@5 | Retrieval Latency |
+| :--- | :---: | :---: | :---: | :---: |
+| **Hybrid Dense + BM25 + RRF (Baseline)** | **0.8294** | **0.8092** | **0.9146** | **149.09 ms** |
+| RRF + BGE Reranker (`BAAI/bge-reranker-base`) | 0.7337 (-11.53%) | 0.7107 (-12.18%) | 0.8331 (-8.91%) | 15,373.12 ms (+15.24s) |
+
 - **Candidate Pool Recall**: **0.9867** (relevant documents were already captured in top RRF candidates prior to reranking).
 - **Decision**: Cross-encoder reranking decreased retrieval metrics while adding substantial latency; baseline Hybrid RRF is enabled by default.
 
 #### Index-State Bloom Filter Benchmark (1,000 Absent IDs, 100 Indexed Documents)
-- **Observed Sample False-Positive Rate**: **0.00%** (0/1,000 false positives; exact 95% upper confidence bound `< 0.30%`).
-- **Rejection Latency**: **0.0052 ms** (Bloom ON) vs **0.9613 ms** (Bloom OFF) median lookup latency for absent documents.
-- **P95 Tail Latency**: Up to **10.42x speedup** on negative lookups.
 
-Detailed benchmark methodology, configurations, and reports:
-- [Information Retrieval & Reranker Report](backend/benchmark/retrieval_benchmark.md)
-- [Index Bloom Filter Benchmark Report](backend/benchmark/bloom_benchmark.md)
-- [PDF Extractor Benchmark Overview](docs/benchmark/PDF-Extractor-Benchmark.md)
+| Metric | Result |
+| :--- | :--- |
+| **Observed Sample False-Positive Rate** | **0.00%** (0/1,000 false positives; exact 95% upper confidence bound `< 0.30%`) |
+| **Rejection Latency** | **0.0052 ms** (Bloom ON) vs **0.9613 ms** (Bloom OFF) median lookup latency for absent documents |
+| **P95 Tail Latency** | Up to **10.42x speedup** on negative lookups |
+
+> [!TIP]
+> Detailed benchmark methodology, configurations, and reports:
+> - [Information Retrieval & Reranker Report](backend/benchmark/retrieval_benchmark.md)
+> - [Index Bloom Filter Benchmark Report](backend/benchmark/bloom_benchmark.md)
+> - [PDF Extractor Benchmark Overview](docs/benchmark/PDF-Extractor-Benchmark.md)
 
 ---
 
 ## Requirements
 
-To set up SmartDocQ locally, you'll need:
-- **Node.js**: Version 20.x or higher
-- **Python**: Version 3.9 or higher
-- **MongoDB**: Local installation or MongoDB Atlas account
-- **AI Provider API Keys**: Gemini, Groq, and Cerebras API credentials for LLM generation
-- **Git**: Version control
+| Requirement | Version / Details |
+| :--- | :--- |
+| **Node.js** | Version `20.x` or higher |
+| **Python** | Version `3.9` or higher |
+| **MongoDB** | Local installation or MongoDB Atlas account |
+| **AI Provider API Keys** | Gemini, Groq, and Cerebras API credentials for LLM generation |
+| **Git** | Version control |
 
 ---
 
 ## Local Setup Instructions
 
 ### 1. Clone Repository
+
 ```bash
 git clone https://github.com/SmartDocQ/SmartDocQ.git
 cd SmartDocQ
 ```
 
 ### 2. Backend Middleware Setup (Node API)
+
 ```bash
 cd servers
 npm install
-
-# Create .env file with the following variables:
-# PORT=5000
-# MONGO_URI=your_mongodb_connection_string
-# JWT_SECRET=your_jwt_secret_key
-# FRONTEND_ORIGINS=http://localhost:3000
-# DNS_SERVERS=1.1.1.1,8.8.8.8
-# SERVICE_TOKEN=shared_strong_secret
-# FLASK_ASK_URL=http://localhost:5001/api/document/ask
-# FLASK_INDEX_URL=http://localhost:5001/api/index-from-atlas
-# FLASK_CONVERT_URL=http://localhost:5001/api/convert/word-to-pdf
-# MAX_UPLOAD_SIZE_MB=15
-# MAIL_USER=your_gmail_address (required in development only)
-# MAIL_PASS=your_gmail_app_password (required in development only)
-# BREVO_API_KEY=your_brevo_api_key (required in production only)
-# BREVO_SENDER_EMAIL=your_brevo_sender_email (required in production only)
-# BREVO_SENDER_NAME=your_brevo_sender_name (optional in production only)
-
 npm start
 ```
 
+<details>
+<summary>Configure <code>servers/.env</code> variables</summary>
+
+```env
+PORT=5000
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret_key
+FRONTEND_ORIGINS=http://localhost:3000
+DNS_SERVERS=1.1.1.1,8.8.8.8
+SERVICE_TOKEN=shared_strong_secret
+FLASK_ASK_URL=http://localhost:5001/api/document/ask
+FLASK_INDEX_URL=http://localhost:5001/api/index-from-atlas
+MAX_UPLOAD_SIZE_MB=15
+MAIL_USER=your_gmail_address            # required in development only
+MAIL_PASS=your_gmail_app_password       # required in development only
+BREVO_API_KEY=your_brevo_api_key        # required in production only
+BREVO_SENDER_EMAIL=your_brevo_sender_email # required in production only
+BREVO_SENDER_NAME=your_brevo_sender_name   # optional in production only
+```
+
+</details>
+
 ### 3. AI Service Setup (Flask)
 
-React communicates only with Node.js. The Flask service is intended for internal server-to-server communication and should not be called directly by browser clients.
+> [!IMPORTANT]
+> React communicates only with Node.js. The Flask service is intended for internal server-to-server communication and should not be called directly by browser clients.
 
 ```bash
 cd ../backend
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
-
-# Create .env file with:
-# PORT=5001
-# FRONTEND_ORIGINS=http://localhost:3000
-# NODE_BASE_URL=http://localhost:5000
-# SERVICE_TOKEN=shared_strong_secret (must be identical to the SERVICE_TOKEN in servers/.env)
-# GEMINI_API_KEY=your_google_ai_api_key
-# GROQ_API_KEY=your_groq_api_key
-# CEREBRAS_API_KEY=your_cerebras_api_key
-# INDEX_BATCH_SIZE=64
-# MAX_UPLOAD_SIZE_MB=15
-
-# Optional chunking configurations:
-# CHUNK_TARGET_TOKENS=512
-# CHUNK_SOFT_LIMIT=600
-# CHUNK_HARD_LIMIT=800
-# CHUNK_OVERLAP_TOKENS=80
-# IGNORE_REFERENCE_SECTIONS=True
-
 python main.py
 ```
 
+<details>
+<summary>Configure <code>backend/.env</code> variables</summary>
+
+```env
+PORT=5001
+FRONTEND_ORIGINS=http://localhost:3000
+NODE_BASE_URL=http://localhost:5000
+SERVICE_TOKEN=shared_strong_secret      # must be identical to SERVICE_TOKEN in servers/.env
+GEMINI_API_KEY=your_google_ai_api_key
+GROQ_API_KEY=your_groq_api_key
+CEREBRAS_API_KEY=your_cerebras_api_key
+INDEX_BATCH_SIZE=64
+MAX_UPLOAD_SIZE_MB=15
+
+# Optional chunking configurations:
+CHUNK_TARGET_TOKENS=512
+CHUNK_SOFT_LIMIT=600
+CHUNK_HARD_LIMIT=800
+CHUNK_OVERLAP_TOKENS=80
+IGNORE_REFERENCE_SECTIONS=True
+```
+
+</details>
+
 ### 4. Frontend Setup (React)
+
 ```bash
 cd ../my-app
 npm install
-
-# Create .env file with:
-# REACT_APP_API_URL=http://localhost:5000
-# REACT_APP_GOOGLE_CLIENT_ID=your_google_oauth_client_id
-
 npm start
 ```
+
+<details>
+<summary>Configure <code>my-app/.env</code> variables</summary>
+
+```env
+REACT_APP_API_URL=http://localhost:5000
+REACT_APP_GOOGLE_CLIENT_ID=your_google_oauth_client_id
+```
+
+</details>
 
 ---
 
 ## Running Tests
 
 Run the Python test suite (Flask AI service):
+
 ```bash
 cd backend
 # Set SERVICE_TOKEN (PowerShell: $env:SERVICE_TOKEN="dev-token")
 python -m pytest tests/ -v
 ```
 
+Run the Node.js API test suite:
+
+```bash
+cd servers
+npm test
+```
+
 ---
 
 ## Observability & Monitoring
 
-SmartDocQ includes built-in latency instrumentation for every retrieval request.
+SmartDocQ includes built-in latency instrumentation for every retrieval request. Internal timings are logged server-side while remaining hidden from client responses.
 
-Captured metrics include:
-- embedding latency
-- Chroma retrieval latency
-- BM25 latency
-- RRF fusion latency
-- LLM latency
-- LLM provider/model selection
-- fallback activation and fallback reason
-- total request latency
-
-Additional backend metrics include:
-- HTTP request latency histograms
-- Node.js process metrics
-- Session auto-upgrade counter
-- CSRF refresh counter
-
-Internal timings are logged server-side while remaining hidden from client responses.
+| Retrieval Timings | Backend Metrics |
+| :--- | :--- |
+| Embedding latency | HTTP request latency histograms |
+| Chroma retrieval latency | Node.js process metrics |
+| BM25 latency | Session auto-upgrade counter |
+| RRF fusion latency | CSRF refresh counter |
+| LLM latency & provider/model selection | |
+| Fallback activation, reason & total request latency | |
 
 ---
 

@@ -228,7 +228,7 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
           <svg className="tutor-board" viewBox="0 0 800 450" role="img" aria-label="Animated tutor whiteboard">
             <defs>
               <pattern id="tutor-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1" fill="#e4dfd5" />
+                <circle cx="2" cy="2" r="1" fill="rgba(241, 240, 235, 0.14)" />
               </pattern>
             </defs>
             <rect width="800" height="450" fill="url(#tutor-dots)" />
