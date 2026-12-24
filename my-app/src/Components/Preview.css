@@ -1,13 +1,12 @@
 .preview-section {
   padding: 0;
-  background: linear-gradient(180deg, #070708 0%, #020202 100%);
-  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+  border-left: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   transition: all 0.3s ease;
   position: relative;
-  max-height: 90vh;
   min-width: 0;
 }
 
@@ -16,20 +15,19 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 20px;
-  background: rgba(0, 0, 0, 0.2);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  height: 77px;
+  background: transparent;
+  border-bottom: 1px solid rgba(241, 240, 235, 0.12);
+  height: 76px;
   box-sizing: border-box;
-  backdrop-filter: blur(10px);
 }
 
 .preview-section h2 {
-  font-family: 'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 1.15rem;
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 20px;
   font-weight: 700;
   margin: 0;
-  color: #ffffff;
-  letter-spacing: -0.4px;
+  color: #F1F0EB;
+  letter-spacing: -0.02em;
 }
 
 .preview-content {
@@ -55,17 +53,19 @@
 .empty-icon {
   font-size: 48px;
   margin-bottom: 16px;
-  opacity: 0.5;
+  opacity: 0.65;
+  color: #92928C;
 }
 
 .empty-text {
-  color: #808080;
-  font-size: 1.1rem;
+  color: #F1F0EB;
+  font-size: 1.05rem;
+  font-weight: 500;
   margin-bottom: 8px;
 }
 
 .empty-subtitle {
-  color: #606060;
+  color: #B8B8B2;
   font-size: 0.9rem;
 }
 
@@ -80,9 +80,9 @@
 .pdf-frame-wrapper {
   flex: 1;
   overflow: hidden;
-  background: linear-gradient(135deg, #0f0f0f 0%, #080808 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.3);
+  background: rgba(10, 11, 12, 0.45);
+  border: 1px solid rgba(241, 240, 235, 0.12);
+  box-shadow: none;
   position: relative;
 }
 

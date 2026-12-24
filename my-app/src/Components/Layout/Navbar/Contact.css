@@ -5,30 +5,30 @@
 
 .contact-container {
   /* Localized variables to prevent leakage to login/signup or other components */
-  --bg-deep: #09090b;
-  --bg-surface: #0f0f13;
-  --bg-elevated: #18181b;
-  --border-subtle: #27272a;
-  --border-active: #3f3f46;
-  --text-primary: #ffffff;
-  --text-secondary: #a1a1aa;
-  --text-tertiary: #71717a;
-  --danger: #ef4444;
+  --bg-deep: #0d1014;
+  --bg-surface: #0d1014;
+  --bg-elevated: rgba(241, 240, 235, 0.06);
+  --border-subtle: rgba(241, 240, 235, 0.24);
+  --border-active: rgba(241, 240, 235, 0.75);
+  --text-primary: #F1F0EB;
+  --text-secondary: #B4B2AC;
+  --text-tertiary: rgba(180, 178, 172, 0.42);
+  --danger: #F87171;
   --radius-sm: 8px;
-  --radius-md: 12px;
+  --radius-md: 8px;
   --radius-lg: 16px;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 24px;
   width: 100%;
-  max-width: 600px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 40px 32px 32px 32px;
+  padding: 56px 32px 32px 32px;
   color: var(--text-primary);
   font-family: var(--font-sans);
-  background: var(--bg-deep);
+  background: transparent;
 }
 
 .contact-container * {
@@ -99,29 +99,37 @@
 
 .contact-container .input-group input,
 .contact-container .input-group textarea {
-  padding: 14px 16px;
+  padding: 12px 18px;
+  min-height: 44px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-size: 0.95rem;
+  border-radius: 9999px;
+  font-size: 16px;
   background: var(--bg-deep);
   color: var(--text-primary);
   font-family: var(--font-sans);
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease;
 }
 
 .contact-container .input-group textarea {
   resize: vertical;
-  min-height: 140px;
+  min-height: 120px;
+  border-radius: 16px;
+  padding: 14px 18px;
   scrollbar-width: thin;                /* Firefox */
-  scrollbar-color: #27272a #09090b;    /* thumb / track */
+  scrollbar-color: rgba(241, 240, 235, 0.2) transparent;    /* thumb / track */
 }
 
 .contact-container .input-group input:focus,
-.contact-container .input-group textarea:focus {
+.contact-container .input-group input:focus-visible,
+.contact-container .input-group textarea:focus,
+.contact-container .input-group textarea:focus-visible {
   outline: none;
   border-color: var(--border-active);
-  background: #060608;
+  background: #0d1014;
+  box-shadow: none;
 }
 
 .contact-container .input-group input::placeholder,
@@ -154,10 +162,11 @@
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  padding: 14px 16px;
+  min-height: 44px;
+  padding: 12px 18px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-size: 0.95rem;
+  border-radius: 9999px;
+  font-size: 16px;
   background: var(--bg-deep);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -166,10 +175,12 @@
   text-align: left;
 }
 
-.contact-container .custom-select-trigger:focus {
+.contact-container .custom-select-trigger:focus,
+.contact-container .custom-select-trigger:focus-visible {
   outline: none;
   border-color: var(--border-active);
-  background: #060608;
+  background: #0d1014;
+  box-shadow: none;
 }
 
 .contact-container .custom-select-trigger.placeholder {
@@ -221,6 +232,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  min-height: 44px;
   padding: 10px 14px;
   border-radius: 6px;
   cursor: pointer;
@@ -267,19 +279,20 @@
   75% { transform: translateX(4px); }
 }
 
-/* Submit Button - Crisp solid white black text */
+/* Submit Button - Solid off-white matching Open SmartDocQ */
 .contact-container .submit-btn {
-  background: #ffffff;
-  color: #000000;
-  padding: 14px 28px;
-  border: none;
-  border-radius: var(--radius-sm);
+  background: #F1F0EB;
+  color: #181A17;
+  min-height: 48px;
+  padding: 12px 24px;
+  border: 1px solid #F1F0EB;
+  border-radius: 9999px;
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: 15.5px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  text-transform: none;
+  letter-spacing: -0.01em;
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, opacity 0.2s ease;
   width: 100%;
   display: flex;
   align-items: center;
@@ -290,7 +303,13 @@
 }
 
 .contact-container .submit-btn:hover:not(:disabled) {
-  background: #e4e4e7;
+  background: #E2DFD5;
+  border-color: #E2DFD5;
+}
+
+.contact-container .submit-btn:focus-visible {
+  outline: 2px solid #7F9C93;
+  outline-offset: 3px;
 }
 
 .contact-container .submit-btn:active:not(:disabled) {
@@ -412,10 +431,10 @@
 }
 
 /* Responsive Viewports */
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .contact-container {
-    padding: 32px 24px 24px 24px;
-    gap: 24px;
+    padding: 56px 24px 24px 24px;
+    gap: 20px;
   }
 
   .contact-container .contact-title {
@@ -427,19 +446,29 @@
   }
 
   .contact-container .input-group label {
-    font-size: 0.68rem;
+    font-size: 0.72rem;
   }
 
   .contact-container .input-group input,
   .contact-container .input-group textarea,
-  .contact-container .input-group select {
+  .contact-container .custom-select-trigger,
+  .contact-container .submit-btn {
+    border-radius: 8px;
+    font-size: 16px;
+  }
+
+  .contact-container .input-group input,
+  .contact-container .custom-select-trigger {
+    padding: 10px 14px;
+  }
+
+  .contact-container .input-group textarea {
     padding: 12px 14px;
-    font-size: 0.92rem;
   }
 
   .contact-container .submit-btn {
-    padding: 12px 24px;
-    font-size: 0.88rem;
+    padding: 12px 20px;
+    font-size: 15.5px;
   }
 
   .contact-container .info-item {
@@ -458,10 +487,6 @@
 }
 
 @media (max-width: 480px) {
-  .contact-container {
-    padding: 28px 18px 20px 18px;
-  }
-
   .contact-container .contact-title {
     font-size: 1.3rem;
   }

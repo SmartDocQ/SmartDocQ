@@ -77,10 +77,10 @@ export default function MobileSheet({
     // Store trigger element
     triggerRef.current = document.activeElement;
 
-    // Focus first focusable item
+    // Focus first focusable item without scrolling the viewport while the sheet animates in
     const focusable = panelRef.current ? panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR) : [];
     if (focusable.length > 0) {
-      focusable[0].focus();
+      focusable[0].focus({ preventScroll: true });
     }
 
     // Trap focus & escape keys
@@ -119,7 +119,7 @@ export default function MobileSheet({
         document.body.contains(triggerRef.current) &&
         typeof triggerRef.current.focus === "function"
       ) {
-        triggerRef.current.focus();
+        triggerRef.current.focus({ preventScroll: true });
       }
     };
   }, [isOpen, onClose]);

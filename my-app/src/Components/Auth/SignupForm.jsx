@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
+import { Eye, EyeOff } from "lucide-react";
 import { useToast } from "../Toast/ToastContext";
 import PasswordStrength from "./PasswordStrength";
 import { useNavigate } from "react-router-dom";
@@ -105,7 +106,7 @@ export default function SignupForm({
                     onClick={toggleSignup}
                     disabled={loading}
                     aria-label="Toggle password visibility">
-                    {showPassword.signup ? "🙈" : "👁️"}
+                    {showPassword.signup ? <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" /> : <Eye size={18} strokeWidth={1.75} aria-hidden="true" />}
                   </button>
                 </div>
                 {errors.password && <span className="error-message">{errors.password}</span>}
@@ -129,7 +130,7 @@ export default function SignupForm({
                     onClick={toggleConfirm}
                     disabled={loading}
                     aria-label="Toggle password visibility">
-                    {showPassword.confirm ? "🙈" : "👁️"}
+                    {showPassword.confirm ? <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" /> : <Eye size={18} strokeWidth={1.75} aria-hidden="true" />}
                   </button>
                 </div>
                 {errors.confirmPassword && <span className="error-message">{errors.confirmPassword}</span>}
@@ -158,7 +159,7 @@ export default function SignupForm({
                 onSuccess={handleGoogleSuccess}
                 onError={() => showToast("Google Sign-In Failed", { type: "error" })}
                 theme="filled_black" size="large"
-                text="continue_with" shape="rectangular" width="100%"
+                text="continue_with" shape="pill" width="100%"
               />
             </div>
           </>

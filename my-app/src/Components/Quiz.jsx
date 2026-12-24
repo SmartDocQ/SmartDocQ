@@ -2,6 +2,20 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import "./Quiz.css";
 import { apiFetch } from "../config";
+import CustomSelect from "./CustomSelect";
+
+const QUESTION_COUNT_OPTIONS = [
+  { value: 5, label: "5 Questions" },
+  { value: 10, label: "10 Questions" },
+  { value: 15, label: "15 Questions" },
+  { value: 20, label: "20 Questions" },
+];
+
+const DIFFICULTY_OPTIONS = [
+  { value: "easy", label: "Easy" },
+  { value: "medium", label: "Medium" },
+  { value: "hard", label: "Hard" },
+];
 
 const Quiz = ({ docId, onClose }) => {
   const [quizData, setQuizData] = useState(null);
@@ -131,21 +145,22 @@ const Quiz = ({ docId, onClose }) => {
 
             <div className="setting-group">
               <label>Number of Questions:</label>
-              <select value={numQuestions} onChange={(e) => setNumQuestions(Number(e.target.value))}>
-                <option value={5}>5 Questions</option>
-                <option value={10}>10 Questions</option>
-                <option value={15}>15 Questions</option>
-                <option value={20}>20 Questions</option>
-              </select>
+              <CustomSelect
+                value={numQuestions}
+                options={QUESTION_COUNT_OPTIONS}
+                onChange={setNumQuestions}
+                ariaLabel="Number of Questions"
+              />
             </div>
 
             <div className="setting-group">
               <label>Difficulty Level:</label>
-              <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
-              </select>
+              <CustomSelect
+                value={difficulty}
+                options={DIFFICULTY_OPTIONS}
+                onChange={setDifficulty}
+                ariaLabel="Difficulty Level"
+              />
             </div>
 
             <button className="generate-btn" onClick={generateQuiz}>Generate Quiz</button>

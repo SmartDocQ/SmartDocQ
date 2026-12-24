@@ -10,14 +10,33 @@
     position: fixed;
     inset: 0;
     z-index: 9000;
+    overflow: hidden;
+    visibility: hidden;
     pointer-events: none;
-    background: rgba(0, 0, 0, 0);
-    transition: background 0.35s ease;
+    background: transparent;
+    transition: visibility 0s linear 0.45s;
+  }
+
+  .mobile-sheet-overlay::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+    transition: opacity 0.35s ease;
   }
 
   .mobile-sheet-overlay.open {
+    visibility: visible;
     pointer-events: auto;
-    background: rgba(0, 0, 0, 0.72);
+    touch-action: none;
+    transition: visibility 0s linear 0s;
+  }
+
+  .mobile-sheet-overlay.open::before {
+    opacity: 1;
   }
 
   /* ── PANEL (Slate texture + dark overlay, thin top line, sage handle) ── */
@@ -33,13 +52,15 @@
     border-top: 1px solid rgba(241, 240, 235, 0.14);
     border-radius: 20px 20px 0 0;
     padding: 18px 24px calc(28px + env(safe-area-inset-bottom));
-    transform: translateY(100%);
+    transform: translate3d(0, calc(100% + 48px), 0);
+    will-change: transform;
+    backface-visibility: hidden;
     transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.85);
   }
 
   .mobile-sheet-overlay.open .mobile-sheet-panel {
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 
   /* Muted sage drag handle pill */
@@ -229,6 +250,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .mobile-sheet-overlay,
+    .mobile-sheet-overlay::before,
     .mobile-sheet-panel,
     .sheet-item,
     .sheet-actions,

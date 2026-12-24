@@ -1,5 +1,5 @@
 import { BrowserRouter, Route, Routes, useLocation, Link } from 'react-router-dom';
-import { useEffect, useState, lazy, Suspense } from 'react';
+import { useEffect, useState, useRef, lazy, Suspense } from 'react';
 import useSeo from './hooks/useSeo';
 import Lottie from 'lottie-react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
@@ -152,6 +152,8 @@ function AppContent() {
   });
   const [revealStarted, setRevealStarted] = useState(hasShownLanding);
   const [showLogin, setShowLogin] = useState(false);
+  const loginDialogRef = useRef(null);
+  const loginTriggerRef = useRef(null);
   const location = useLocation();
   useSeo();
 
@@ -162,10 +164,11 @@ function AppContent() {
     location.pathname === '/privacy' ||
     location.pathname === '/terms' ||
     location.pathname === '/help';
+  const isUploadPage = location.pathname === '/upload';
 
-  // Apply background after opening animation completes on home page, and on editorial pages
+  // Apply background after opening animation completes on home page, and on editorial / upload pages
   useEffect(() => {
-    if ((isHomePage && revealStarted) || isEditorialPage) {
+    if ((isHomePage && revealStarted) || isEditorialPage || isUploadPage) {
       document.body.style.backgroundImage = 'url(/bg.png)';
       document.body.style.backgroundSize = 'cover';
       document.body.style.backgroundPosition = 'center';
@@ -174,7 +177,7 @@ function AppContent() {
     } else {
       document.body.style.backgroundImage = '';
     }
-  }, [isHomePage, revealStarted, isEditorialPage]);
+  }, [isHomePage, revealStarted, isEditorialPage, isUploadPage]);
 
   useEffect(() => {
     const handleUnauthorized = () => {
@@ -187,6 +190,50 @@ function AppContent() {
       window.removeEventListener("unauthorized", handleUnauthorized);
     };
   }, []);
+
+  // Keep keyboard focus trapped inside the auth modal and allow Esc to close
+  useEffect(() => {
+    if (!showLogin) return undefined;
+
+    loginTriggerRef.current = document.activeElement;
+    const selector = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const getFocusable = () =>
+      loginDialogRef.current ? Array.from(loginDialogRef.current.querySelectorAll(selector)) : [];
+
+    const rafId = requestAnimationFrame(() => {
+      const list = getFocusable();
+      if (list.length > 0) list[0].focus();
+    });
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setShowLogin(false);
+        return;
+      }
+      if (e.key === "Tab") {
+        const list = getFocusable();
+        if (list.length === 0) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          last.focus();
+          e.preventDefault();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          first.focus();
+          e.preventDefault();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener("keydown", handleKeyDown);
+      if (loginTriggerRef.current && document.body.contains(loginTriggerRef.current)) {
+        loginTriggerRef.current.focus();
+      }
+    };
+  }, [showLogin]);
 
   // Prevent page scrolling while intro animation is active or login popup is open
   useEffect(() => {
@@ -228,11 +275,16 @@ function AppContent() {
         }} />
       )}
       {showLogin && (
-        <div className="overlay" onClick={() => setShowLogin(false)} role="presentation">
+        <div className="overlay login-overlay" onClick={() => setShowLogin(false)} role="presentation">
           <div
+            ref={loginDialogRef}
             className="popup login-popup"
             role="dialog"
             aria-modal="true"
+            aria-label="Authentication"
+            style={{
+              backgroundImage: "linear-gradient(rgba(8, 10, 12, 0.58), rgba(8, 10, 12, 0.58)), url(/bg.png)"
+            }}
             onClick={(e) => e.stopPropagation()}
           >
             <button

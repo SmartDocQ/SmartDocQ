@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { requestTutorLesson } from "../Services/ChatService";
 import "./LiveTutor.css";
 
@@ -211,7 +212,7 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
     }
   };
 
-  return (
+  return createPortal(
     <div className="tutor-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="tutor-dialog" role="dialog" aria-modal="true" aria-labelledby="tutor-title">
         <header className="tutor-header">
@@ -266,6 +267,7 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
         </div>
         <p className="tutor-footnote">Explanations are grounded in your document. Speech and microphone support depend on your browser and device.</p>
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }

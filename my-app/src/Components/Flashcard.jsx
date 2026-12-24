@@ -2,7 +2,16 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "./Toast/ToastContext";
 import { apiFetch } from "../config";
+import CustomSelect from "./CustomSelect";
 import "./Flashcard.css";
+
+const CARD_COUNT_OPTIONS = [
+  { value: 5, label: "5 Cards" },
+  { value: 10, label: "10 Cards" },
+  { value: 15, label: "15 Cards" },
+  { value: 20, label: "20 Cards" },
+  { value: 30, label: "30 Cards" },
+];
 
 const Flashcard = ({ docId, onClose }) => {
   const { showToast } = useToast();
@@ -114,13 +123,12 @@ const Flashcard = ({ docId, onClose }) => {
 
             <div className="setting-group">
               <label>Number of Flashcards:</label>
-              <select value={numCards} onChange={(e) => setNumCards(Number(e.target.value))}>
-                <option value={5}>5 Cards</option>
-                <option value={10}>10 Cards</option>
-                <option value={15}>15 Cards</option>
-                <option value={20}>20 Cards</option>
-                <option value={30}>30 Cards</option>
-              </select>
+              <CustomSelect
+                value={numCards}
+                options={CARD_COUNT_OPTIONS}
+                onChange={setNumCards}
+                ariaLabel="Number of Flashcards"
+              />
             </div>
 
             <button className="generate-btn" onClick={generateFlashcards} disabled={!docId}>

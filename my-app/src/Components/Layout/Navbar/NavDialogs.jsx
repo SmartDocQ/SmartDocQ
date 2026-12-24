@@ -65,13 +65,16 @@ export default function NavDialogs({ popup, user, onClose, onAuthSuccess, onUser
   if (!popup || !body) return null;
 
   if (popup === "login" || popup === "signup") return createPortal(
-    <div className="overlay" onClick={onClose} role="presentation">
+    <div className="overlay login-overlay" onClick={onClose} role="presentation">
       <div
         ref={dialogRef}
         className="popup login-popup"
         role="dialog"
         aria-modal="true"
         aria-label="Authentication"
+        style={{
+          backgroundImage: "linear-gradient(rgba(8, 10, 12, 0.58), rgba(8, 10, 12, 0.58)), url(/bg.png)"
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -89,13 +92,16 @@ export default function NavDialogs({ popup, user, onClose, onAuthSuccess, onUser
   );
 
   if (popup === "contact") return createPortal(
-    <div className="overlay" onClick={onClose} role="presentation">
+    <div className="overlay contact-overlay" onClick={onClose} role="presentation">
       <div
         ref={dialogRef}
         className="popup contact-popup"
         role="dialog"
         aria-modal="true"
         aria-label="Contact Us"
+        style={{
+          backgroundImage: "linear-gradient(rgba(8, 10, 12, 0.58), rgba(8, 10, 12, 0.58)), url(/bg.png)"
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <button className="close-btn" onClick={onClose} aria-label="Close contact dialog" type="button">✕</button>

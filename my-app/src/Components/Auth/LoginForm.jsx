@@ -1,6 +1,8 @@
 import React from "react";
 import { GoogleLogin } from "@react-oauth/google";
+import { Eye, EyeOff } from "lucide-react";
 import { useToast } from "../Toast/ToastContext";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 
 export default function LoginForm({
   loginData,
@@ -15,6 +17,7 @@ export default function LoginForm({
   onForgotPassword,
 }) {
   const { showToast } = useToast();
+  const isMobile = useMediaQuery("(max-width: 767px)");
 
   const handleLoginChange = (e) => handleChange(e, "login");
   const handleLoginSubmit = (e) => handleSubmit(e, "login");
@@ -60,7 +63,7 @@ export default function LoginForm({
               onClick={toggleLogin}
               disabled={loading}
               aria-label="Toggle password visibility">
-              {showPassword.login ? "🙈" : "👁️"}
+              {showPassword.login ? <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" /> : <Eye size={18} strokeWidth={1.75} aria-hidden="true" />}
             </button>
           </div>
           {errors.password && <span className="error-message">{errors.password}</span>}
@@ -93,7 +96,7 @@ export default function LoginForm({
             onSuccess={handleGoogleSuccess}
             onError={handleGoogleError}
             theme="filled_black" size="large"
-            text="signin_with" shape="rectangular" width="100%"
+            text="signin_with" shape={isMobile ? "rectangular" : "pill"} width="100%"
           />
         </div>
       </form>
