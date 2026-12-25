@@ -11,7 +11,7 @@ const PDFDocument = require("pdfkit");
 const rateLimit = require("express-rate-limit");
 
 // Config: Flask endpoint for ask
-const FLASK_ASK_URL = process.env.FLASK_ASK_URL || "http://localhost:5001/api/document/ask";
+const { FLASK_ASK_URL } = require("../utils/flaskConfig");
 const FLASK_TUTOR_URL = process.env.FLASK_TUTOR_URL || "http://localhost:5001/api/document/tutor";
 
 const askLimiter = rateLimit({
@@ -51,7 +51,7 @@ router.get("/", verifyToken, ensureActive, async (req, res) => {
 router.get("/:documentId", verifyToken, ensureActive, async (req, res) => {
   try {
     const { documentId } = req.params;
-    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    const doc = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     let chat = await Chat.findOne({ user: req.userId, document: documentId });
@@ -69,7 +69,7 @@ router.post("/:documentId/message", verifyToken, ensureActive, verifyCsrf, askLi
     const { text } = req.body;
     if (!text || typeof text !== "string") return res.status(400).json({ message: "Invalid text" });
 
-    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    const doc = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     const now = new Date();
@@ -124,7 +124,7 @@ router.post("/:documentId/tutor", verifyToken, ensureActive, verifyCsrf, tutorLi
     const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
     if (question.length > 500) return res.status(400).json({ message: "Question must be 500 characters or fewer" });
 
-    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    const doc = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     const resp = await fetch(FLASK_TUTOR_URL, {
@@ -165,7 +165,7 @@ router.post("/:documentId/append", verifyToken, ensureActive, verifyCsrf, async 
       }
     }
 
-    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    const doc = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     // Normalize messages: ensure 'at' and default rating for assistant
@@ -195,7 +195,7 @@ router.put("/:documentId", verifyToken, ensureActive, verifyCsrf, async (req, re
     const { documentId } = req.params;
     const { messages } = req.body;
     if (!Array.isArray(messages)) return res.status(400).json({ message: "messages must be array" });
-    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    const doc = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
     const chat = await Chat.findOneAndUpdate(
       { user: req.userId, document: documentId },
@@ -239,7 +239,7 @@ router.patch("/:documentId/message/:index/rating", verifyToken, ensureActive, ve
       return res.status(400).json({ message: "Invalid rating" });
     }
 
-    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    const doc = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     const chat = await Chat.findOne({ user: req.userId, document: documentId });
@@ -267,7 +267,7 @@ router.patch("/:documentId/message/:index/rating", verifyToken, ensureActive, ve
 router.get("/:documentId/export.pdf", verifyToken, ensureActive, async (req, res) => {
   try {
     const { documentId } = req.params;
-    const docRec = await Document.findOne({ _id: documentId, user: req.userId });
+    const docRec = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!docRec) return res.status(404).json({ message: "Document not found" });
 
     const chat = await Chat.findOne({ user: req.userId, document: documentId });

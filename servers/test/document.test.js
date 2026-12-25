@@ -450,4 +450,213 @@ test('POST /:id/index-state/building route tests', async (t) => {
       server.close();
     }
   });
+
+  await t.test('POST /upload returns 201 immediately and background indexing sets done, awaiting-consent, and failed', async () => {
+    const originalProtoSave = Document.prototype.save;
+    const originalDocFindOne = Document.findOne;
+    const originalDocFindById = Document.findById;
+    const originalFindByIdAndUpdate = Document.findByIdAndUpdate;
+
+    const docsById = new Map();
+
+    Document.findOne = (query) => {
+      if (query && query.contentHash) {
+        return { select: async () => null };
+      }
+      if (query && query._id) {
+        const found = docsById.get(String(query._id)) || null;
+        return {
+          select: async () => found,
+        };
+      }
+      return { select: async () => null };
+    };
+
+    Document.prototype.save = async function () {
+      if (!this.doc_id) this.doc_id = String(this._id);
+      docsById.set(String(this._id), this);
+      return this;
+    };
+
+    Document.findById = async (id) => docsById.get(String(id)) || null;
+    Document.findByIdAndUpdate = async (id, update) => {
+      const existing = docsById.get(String(id));
+      if (existing && update?.$set) {
+        Object.assign(existing, update.$set);
+      }
+      return existing || null;
+    };
+
+    const runUploadCase = async (port, filename, flaskHandler) => {
+      mockNodeFetchHandler = flaskHandler;
+      const form = new FormData();
+      form.append('file', new Blob(['hello world'], { type: 'text/plain' }), filename);
+      const res = await fetch(`http://localhost:${port}/api/document/upload`, {
+        method: 'POST',
+        body: form,
+      });
+      return res;
+    };
+
+    const server = app.listen(0);
+    const { port } = server.address();
+
+    try {
+      // 1. Slow indexing job -> upload returns 201 before Flask finishes, then status becomes done
+      let releaseSlowFlask;
+      const slowFlaskGate = new Promise((resolve) => {
+        releaseSlowFlask = resolve;
+      });
+      let slowFlaskFinished = false;
+
+      const resDone = await runUploadCase(port, 'slow.txt', async (url) => {
+        if (String(url).includes('index')) {
+          await slowFlaskGate;
+          slowFlaskFinished = true;
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ message: 'Indexed', requireConfirmation: false }),
+          };
+        }
+        return originalNodeFetch(url);
+      });
+
+      assert.strictEqual(resDone.status, 201);
+      const doneUploadData = await resDone.json();
+      assert.strictEqual(doneUploadData.processingStatus, 'queued');
+      assert.strictEqual(slowFlaskFinished, false, 'Upload must return 201 without awaiting Flask');
+
+      releaseSlowFlask();
+      await new Promise((r) => setTimeout(r, 30));
+
+      const statusDoneRes = await fetch(`http://localhost:${port}/api/document/${doneUploadData.documentId}/status`);
+      assert.strictEqual(statusDoneRes.status, 200);
+      const statusDoneData = await statusDoneRes.json();
+      assert.strictEqual(statusDoneData.processingStatus, 'done');
+
+      // 2. awaiting-consent
+      const resConsent = await runUploadCase(port, 'pii.txt', async (url) => {
+        if (String(url).includes('index')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              requireConfirmation: true,
+              sensitiveSummary: { email: 2 },
+            }),
+          };
+        }
+        return originalNodeFetch(url);
+      });
+      assert.strictEqual(resConsent.status, 201);
+      const consentUploadData = await resConsent.json();
+      await new Promise((r) => setTimeout(r, 30));
+
+      const statusConsentRes = await fetch(`http://localhost:${port}/api/document/${consentUploadData.documentId}/status`);
+      const statusConsentData = await statusConsentRes.json();
+      assert.strictEqual(statusConsentData.processingStatus, 'awaiting-consent');
+      assert.strictEqual(statusConsentData.sensitiveFound, true);
+      assert.deepStrictEqual(statusConsentData.sensitiveSummary, { email: 2 });
+
+      // 3. failed
+      const resFailed = await runUploadCase(port, 'broken.txt', async (url) => {
+        if (String(url).includes('index')) {
+          return {
+            ok: false,
+            status: 500,
+            json: async () => ({ error: 'Parser crashed' }),
+          };
+        }
+        return originalNodeFetch(url);
+      });
+      assert.strictEqual(resFailed.status, 201);
+      const failedUploadData = await resFailed.json();
+      await new Promise((r) => setTimeout(r, 30));
+
+      const statusFailedRes = await fetch(`http://localhost:${port}/api/document/${failedUploadData.documentId}/status`);
+      const statusFailedData = await statusFailedRes.json();
+      assert.strictEqual(statusFailedData.processingStatus, 'failed');
+      assert.strictEqual(statusFailedData.processingError, 'Parser crashed');
+    } finally {
+      Document.prototype.save = originalProtoSave;
+      Document.findOne = originalDocFindOne;
+      Document.findById = originalDocFindById;
+      Document.findByIdAndUpdate = originalFindByIdAndUpdate;
+      mockNodeFetchHandler = null;
+      server.close();
+    }
+  });
+
+  await t.test('POST /:id/retry is atomic (double retry) and only allows failed documents', async () => {
+    const originalFindOneAndUpdate = Document.findOneAndUpdate;
+    const originalDocFindOne = Document.findOne;
+    const originalDocFindById = Document.findById;
+
+    let flaskCalls = 0;
+    const docRecord = {
+      _id: 'doc_retry_1',
+      doc_id: 'doc_retry_1',
+      user: 'user123',
+      processingStatus: 'failed',
+      processingError: 'Previous failure',
+      processingStartedAt: new Date(0),
+      processingVersion: 1,
+      save: async function () { return this; },
+    };
+
+    Document.findOneAndUpdate = async (query, update) => {
+      if (
+        String(query._id) === docRecord._id &&
+        query.user === docRecord.user &&
+        query.processingStatus === docRecord.processingStatus
+      ) {
+        Object.assign(docRecord, update.$set);
+        return docRecord;
+      }
+      return null;
+    };
+
+    Document.findOne = () => ({
+      select: async () => docRecord,
+    });
+
+    Document.findById = async (id) => (String(id) === docRecord._id ? docRecord : null);
+
+    mockNodeFetchHandler = async (url) => {
+      if (String(url).includes('index')) {
+        flaskCalls += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ message: 'Indexed', requireConfirmation: false }),
+        };
+      }
+      return originalNodeFetch(url);
+    };
+
+    const server = app.listen(0);
+    const { port } = server.address();
+
+    try {
+      const [r1, r2] = await Promise.all([
+        fetch(`http://localhost:${port}/api/document/doc_retry_1/retry`, { method: 'POST' }),
+        fetch(`http://localhost:${port}/api/document/doc_retry_1/retry`, { method: 'POST' }),
+      ]);
+
+      const statuses = [r1.status, r2.status].sort();
+      assert.deepStrictEqual(statuses, [200, 409]);
+
+      await new Promise((r) => setTimeout(r, 30));
+      assert.strictEqual(flaskCalls, 1, 'Double retry must only trigger one indexing job');
+      assert.strictEqual(docRecord.processingStatus, 'done');
+      assert.ok(docRecord.processingStartedAt.getTime() > 0);
+    } finally {
+      Document.findOneAndUpdate = originalFindOneAndUpdate;
+      Document.findOne = originalDocFindOne;
+      Document.findById = originalDocFindById;
+      mockNodeFetchHandler = null;
+      server.close();
+    }
+  });
 });

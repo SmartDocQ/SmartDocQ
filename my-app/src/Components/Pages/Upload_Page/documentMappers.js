@@ -20,33 +20,9 @@ export function mapDocumentFromApi(doc = {}) {
     originalType: doc.originalType || null,
     pinned: !!doc.pinned,
     pinnedAt: doc.pinnedAt || null,
-  };
-}
-
-export function buildCurrentDocFromUpload(file = {}, data = {}) {
-  const safeName =
-    typeof file.name === "string" && file.name.trim()
-      ? file.name
-      : "Untitled Document";
-
-  const isConverted = !!data.converted;
-
-  const displayName = isConverted
-    ? safeName.replace(/\.(doc|docx)$/i, ".pdf")
-    : safeName;
-
-  const resolvedId = data.documentId || data._id || data.doc_id || null;
-
-  return {
-    id: resolvedId,
-    name: displayName,
-    type: isConverted
-      ? "application/pdf"
-      : file.type || "application/octet-stream",
-    size: Number(file.size) || 0,
-    uploadedAt: new Date().toISOString(),
-    documentId: resolvedId,
-    originalName: file.name || null,
-    originalType: file.type || null,
+    processingStatus: doc.processingStatus || "done",
+    processingError: doc.processingError || "",
+    sensitiveFound: !!doc.sensitiveFound,
+    sensitiveSummary: doc.sensitiveSummary || null,
   };
 }

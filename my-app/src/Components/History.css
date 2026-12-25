@@ -479,6 +479,30 @@
   border-color: rgba(16, 185, 129, 0.4);
 }
 
+.rename-saving {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  font-size: 12px;
+  color: #B8B8B2;
+}
+
+.rename-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(241, 240, 235, 0.16);
+  border-top-color: #7F9C93;
+  border-radius: 50%;
+  animation: rename-spin 0.75s linear infinite;
+}
+
+@keyframes rename-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .cancel-btn {
   background: rgba(239, 68, 68, 0.1);
   color: #f87171;
@@ -711,4 +735,44 @@
   .delete-confirm-popup {
     padding: 20px;
   }
+}
+
+.history-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.history-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-status-badge {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.02em;
+}
+
+.history-status-badge.preparing {
+  background: rgba(127, 156, 147, 0.16);
+  color: #a9c5bc;
+  border: 1px solid rgba(127, 156, 147, 0.32);
+}
+
+.history-status-badge.consent {
+  background: rgba(232, 184, 109, 0.14);
+  color: #ecc88a;
+  border: 1px solid rgba(232, 184, 109, 0.32);
+}
+
+.history-status-badge.failed {
+  background: rgba(229, 115, 115, 0.14);
+  color: #f09c9c;
+  border: 1px solid rgba(229, 115, 115, 0.32);
 }

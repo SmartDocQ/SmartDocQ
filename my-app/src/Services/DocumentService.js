@@ -130,3 +130,29 @@ export async function downloadDocument(documentId) {
 
   return res;
 }
+
+export async function getDocumentStatus(documentId) {
+  requireId(documentId, "status");
+  const res = await authFetch(`/api/document/${documentId}/status`);
+  return handleJsonResponse(res, "Failed to check document status");
+}
+
+export async function submitDocumentConsent(documentId, consent) {
+  requireId(documentId, "consent");
+  const res = await authFetch(`/api/document/${documentId}/consent`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ consent: Boolean(consent) }),
+  });
+  return handleJsonResponse(res, "Failed to submit consent");
+}
+
+export async function retryDocumentIndexing(documentId) {
+  requireId(documentId, "retry");
+  const res = await authFetch(`/api/document/${documentId}/retry`, {
+    method: "POST",
+  });
+  return handleJsonResponse(res, "Failed to restart indexing");
+}

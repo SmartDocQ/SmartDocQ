@@ -7,19 +7,22 @@ from state.memory_store import consent_state, general_fallback
 from services.retrieval_service import retrieve_context, fetch_doc_meta_cached
 from services.vector_versioning import get_reindex_status
 from services.llm_service import generate_answer_from_context, generate_general_answer
-from services.document_service import suggest_topics_for_doc, GENERIC_TOPICS
-from utils.security import is_greeting_or_smalltalk, contains_profanity, contains_jailbreak_attempt
+from utils.security import classify_smalltalk, contains_profanity, contains_jailbreak_attempt
 from utils.formatting import format_response, is_out_of_doc_answer
 
 ask_bp = Blueprint("ask", __name__)
 
 logger = logging.getLogger(__name__)
 
-_NO_CONTEXT_MSG = (
-    "I couldn't find relevant information about your question in the uploaded document.\n"
-    'Do you want me to answer using general knowledge instead? Reply "y" for yes or "n" for no.'
-)
-_FALLBACK_PROMPT = 'Do you want me to answer using general knowledge instead? Reply "y" for yes or "n" for no.'
+_NO_CONTEXT_MSG = "I couldn't find this in your document. Answer from general knowledge?"
+_FALLBACK_PROMPT = _NO_CONTEXT_MSG
+
+_SMALLTALK_REPLIES = {
+    "greeting": "Hello! Ask me anything about your uploaded document.",
+    "thanks": "You're welcome! Let me know if you have any questions about your document.",
+    "goodbye": "Goodbye! Feel free to come back anytime.",
+    "ack": "Got it! Ask me a question about your document whenever you're ready.",
+}
 
 
 @ask_bp.route("/api/document/ask", methods=["POST"])
@@ -36,16 +39,15 @@ def ask_doc():
     if not question:
         return jsonify({"error": "Missing question"}), 400
 
-    # --- Greeting / small-talk ---
-    if is_greeting_or_smalltalk(question):
-        topics = suggest_topics_for_doc(doc_id) if doc_id else GENERIC_TOPICS[:6]
-        bullet = "\n".join(f"- {t}" for t in topics)
-        msg = (
-            "Hello! 👋 I'm here to help you with your document. "
-            "You can ask questions about the following sections/topics in your document:\n"
-            f"{bullet}\n\nPlease type a question related to one of these topics."
-        )
-        return jsonify({"answer": msg, "requireConfirmation": False})
+    # --- Greeting / small-talk (short fixed reply, no retrieval or LLM call) ---
+    smalltalk_kind = classify_smalltalk(question)
+    if smalltalk_kind:
+        if doc_id and (general_fallback.get(doc_id) or {}).get("awaiting"):
+            general_fallback[doc_id] = {"awaiting": False}
+        return jsonify({
+            "answer": _SMALLTALK_REPLIES[smalltalk_kind],
+            "requireConfirmation": False,
+        })
 
     # --- Input guards ---
     if URL_REGEX.search(question):
@@ -88,18 +90,24 @@ def ask_doc():
         # --- General-knowledge fallback gate ---
         gf = general_fallback.get(doc_id) or {"awaiting": False}
         if gf.get("awaiting"):
-            q_lower = question.lower().strip()
+            q_lower = question.lower().strip().rstrip(".!?,")
             if q_lower in ("y", "yes"):
                 orig_q = gf.get("pending_question") or ""
                 general_fallback[doc_id] = {"awaiting": False}
                 if not orig_q:
                     return jsonify({"answer": "Okay, please ask your question again."})
                 answer = generate_general_answer(orig_q)
-                return jsonify({"answer": format_response(answer) if answer else "⚠️ Could not generate a general answer."})
+                if not answer:
+                    return jsonify({"answer": "⚠️ Could not generate a general answer."})
+                return jsonify({
+                    "answer": f"Not from your document\n\n{format_response(answer)}",
+                    "generalKnowledge": True,
+                })
             if q_lower in ("n", "no"):
                 general_fallback[doc_id] = {"awaiting": False}
                 return jsonify({"answer": "Okay, I won't answer that. Please ask a question based on the uploaded document."})
-            return jsonify({"answer": _NO_CONTEXT_MSG})
+            # Any new question cancels the pending general-knowledge offer.
+            general_fallback[doc_id] = {"awaiting": False}
 
         # --- Background index trigger ---
         # Prefer serving only vectors generated with the active embedding model.
@@ -136,7 +144,7 @@ def ask_doc():
             return jsonify({"error": err}), 500
         if context is None:
             general_fallback[doc_id] = {"awaiting": True, "pending_question": question}
-            return jsonify({"answer": _NO_CONTEXT_MSG})
+            return jsonify({"answer": _NO_CONTEXT_MSG, "offerGeneralFallback": True})
 
         # --- Generate answer ---
         t_llm_start = time.perf_counter()
@@ -148,13 +156,12 @@ def ask_doc():
 
         if is_out_of_doc_answer(raw_text):
             general_fallback[doc_id] = {"awaiting": True, "pending_question": question}
-            appended = raw_text + f"\n\n{_FALLBACK_PROMPT}"
             total_ms = (time.perf_counter() - t_start) * 1000
             logger.info(
                 "[Ask Latency] doc_id=%s retrieval_ms=%.2f llm_ms=%.2f total_ms=%.2f",
                 doc_id, retrieval_ms, llm_ms, total_ms
             )
-            return jsonify({"answer": format_response(appended), "requireConfirmation": False})
+            return jsonify({"answer": _NO_CONTEXT_MSG, "offerGeneralFallback": True, "requireConfirmation": False})
 
         total_ms = (time.perf_counter() - t_start) * 1000
         logger.info(

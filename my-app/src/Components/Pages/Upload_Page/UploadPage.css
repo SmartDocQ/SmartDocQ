@@ -811,41 +811,6 @@
   text-decoration: underline;
 }
 
-/* Premium Progress Indicator */
-.progress-container-premium {
-  margin-top: 20px;
-}
-
-.progress-native-premium {
-  width: 100%;
-  height: 6px;
-  appearance: none;
-  -webkit-appearance: none;
-  background-color: rgba(241, 240, 235, 0.08);
-  border-radius: 4px;
-  overflow: hidden;
-  border: 1px solid rgba(241, 240, 235, 0.12);
-}
-
-.progress-native-premium::-webkit-progress-bar {
-  background-color: rgba(241, 240, 235, 0.08);
-}
-
-.progress-native-premium::-webkit-progress-value {
-  background: #7F9C93;
-}
-
-.progress-native-premium::-moz-progress-bar {
-  background: #7F9C93;
-}
-
-.progress-label-premium {
-  text-align: right;
-  font-size: 0.75rem;
-  color: #8E8D88;
-  margin-top: 6px;
-}
-
 /* Bottom Two Plain Columns (separated by one thin line, sage icons, no boxes) */
 .upload-features-grid {
   display: grid;
@@ -933,4 +898,174 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+.upload-status-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px 16px;
+}
+
+.upload-status-spinner {
+  width: 34px;
+  height: 34px;
+  border: 2.5px solid rgba(241, 240, 235, 0.16);
+  border-top-color: #7F9C93;
+  border-radius: 50%;
+  animation: upload-status-spin 0.8s linear infinite;
+}
+
+@keyframes upload-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.upload-status-file {
+  font-size: 0.9rem;
+  color: #B8B8B2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-status-heading {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #F1F0EB;
+  margin: 0;
+}
+
+.upload-status-heading.ready {
+  color: #7F9C93;
+}
+
+.upload-status-heading.error {
+  color: #e57373;
+}
+
+.upload-status-subtext {
+  font-size: 0.92rem;
+  color: #B8B8B2;
+  max-width: 440px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.upload-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+  justify-content: center;
+}
+
+.upload-status-btn {
+  padding: 9px 18px;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(241, 240, 235, 0.18);
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.upload-status-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.upload-status-btn.primary {
+  background: #7F9C93;
+  color: #0f1110;
+  border-color: #7F9C93;
+}
+
+.upload-status-btn.primary:hover:not(:disabled) {
+  background: #92afa6;
+}
+
+.upload-status-btn.secondary {
+  background: transparent;
+  color: #F1F0EB;
+}
+
+.upload-status-btn.secondary:hover:not(:disabled) {
+  background: rgba(241, 240, 235, 0.08);
+}
+
+.upload-status-btn.danger {
+  background: rgba(229, 115, 115, 0.15);
+  color: #f29b9b;
+  border-color: rgba(229, 115, 115, 0.45);
+}
+
+.upload-status-btn.danger:hover:not(:disabled) {
+  background: rgba(229, 115, 115, 0.25);
+}
+
+.consent-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+}
+
+.consent-modal-popup {
+  width: 100%;
+  max-width: 440px;
+  background: #141615;
+  border: 1px solid rgba(241, 240, 235, 0.16);
+  border-radius: 10px;
+  padding: 24px;
+  color: #F1F0EB;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.consent-modal-title {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin: 0 0 10px 0;
+  color: #F1F0EB;
+}
+
+.consent-modal-text {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: #B8B8B2;
+  margin: 0 0 16px 0;
+}
+
+.consent-summary-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.consent-summary-badge {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(127, 156, 147, 0.14);
+  border: 1px solid rgba(127, 156, 147, 0.35);
+  color: #c5dad3;
+  text-transform: capitalize;
+}
+
+.consent-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }

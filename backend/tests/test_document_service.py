@@ -53,3 +53,20 @@ def test_extract_headings_pure_function():
     headings = extract_headings_from_text(text)
     assert "1. Introduction" in headings
     assert "2. Methodology" in headings
+
+
+def test_extract_headings_numbered_sections_in_document_order():
+    text = (
+        "1. Overview\n"
+        "Body paragraph one.\n"
+        "2. Literature Survey\n"
+        "Body paragraph two.\n"
+        "3. Experimental Setup\n"
+        "Body paragraph three.\n"
+    )
+    headings = extract_headings_from_text(text)
+    assert headings == [
+        "1. Overview",
+        "2. Literature Survey",
+        "3. Experimental Setup",
+    ]

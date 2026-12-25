@@ -107,6 +107,7 @@ export function useAuthForm({ onAuthSuccess, initialMode }) {
     if (user) {
       try {
         localStorage.setItem("user", JSON.stringify(user));
+        window.dispatchEvent(new Event("userChanged"));
       } catch (err) {
         console.warn("Could not persist user to localStorage:", err);
       }

@@ -37,7 +37,7 @@ const publicShareLimiter = rateLimit({
 router.post("/chat/:documentId", verifyToken, ensureActive, verifyCsrf, async (req, res) => {
   try {
     const { documentId } = req.params;
-    const doc = await Document.findOne({ _id: documentId, user: req.userId });
+    const doc = await Document.findOne({ _id: documentId, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     const chat = await Chat.findOne({ user: req.userId, document: documentId });

@@ -1,6 +1,7 @@
 import './History.css';
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import Lottie from "lottie-react";
+import { useToast } from "./Toast/ToastContext";
 import hd from "../Animations/H-D.json";
 import dl from "../Animations/Bin.json";
 
@@ -70,8 +71,10 @@ const History = ({
   onPinToggle,
   formatBytes
 }) => {
+  const { showToast } = useToast();
   const [editingId, setEditingId] = useState(null);
   const [newName, setNewName] = useState('');
+  const [originalName, setOriginalName] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('name');
   const [sortOrder, setSortOrder] = useState('asc');
@@ -162,26 +165,44 @@ const History = ({
     e.stopPropagation();
     setEditingId(item.id);
     setNewName(item.name);
+    setOriginalName(item.name || '');
   }, [actionLock]);
 
   const handleSaveRename = useCallback((e) => {
     e.stopPropagation();
-    if (newName.trim() !== '' && !actionLock) {
-      setActionLock(true);
-      Promise.resolve(onRename(editingId, newName.trim()))
-        .then(() => {
-          setEditingId(null);
-          setNewName('');
-        })
-        .finally(() => setActionLock(false));
+    if (actionLock) return;
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      showToast?.("Document name cannot be empty.", { type: "warning" });
+      setEditingId(null);
+      setNewName('');
+      setOriginalName('');
+      return;
     }
-  }, [newName, editingId, onRename, actionLock]);
+    if (trimmed === originalName.trim()) {
+      showToast?.("No changes made to the document name.", { type: "info" });
+      setEditingId(null);
+      setNewName('');
+      setOriginalName('');
+      return;
+    }
+
+    setActionLock(true);
+    Promise.resolve(onRename(editingId, trimmed))
+      .then(() => {
+        setEditingId(null);
+        setNewName('');
+        setOriginalName('');
+      })
+      .finally(() => setActionLock(false));
+  }, [newName, originalName, editingId, onRename, actionLock, showToast]);
 
   const handleCancelEdit = useCallback((e) => {
     if (e && e.stopPropagation) e.stopPropagation();
     if (actionLock) return;
     setEditingId(null);
     setNewName('');
+    setOriginalName('');
   }, [actionLock]);
 
   const handleSaveMouseDown = useCallback((e) => {
@@ -383,32 +404,52 @@ const History = ({
                               disabled={actionLock}
                             />
                             <div className="edit-actions">
-                              <button
-                                className="save-btn"
-                                onMouseDown={handleSaveMouseDown}
-                                title="Save"
-                                disabled={actionLock}
-                              >
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-                                  <polyline points="20 6 9 17 4 12" />
-                                </svg>
-                              </button>
-                              <button
-                                className="cancel-btn"
-                                onMouseDown={handleCancelMouseDown}
-                                title="Cancel"
-                                disabled={actionLock}
-                              >
-                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-                                  <line x1="18" y1="6" x2="6" y2="18" />
-                                  <line x1="6" y1="6" x2="18" y2="18" />
-                                </svg>
-                              </button>
+                              {actionLock ? (
+                                <div className="rename-saving" role="status" aria-live="polite">
+                                  <span className="rename-spinner" aria-hidden="true" />
+                                  <span>Saving...</span>
+                                </div>
+                              ) : (
+                                <>
+                                  <button
+                                    className="save-btn"
+                                    onMouseDown={handleSaveMouseDown}
+                                    title="Save"
+                                    disabled={actionLock}
+                                  >
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                                      <polyline points="20 6 9 17 4 12" />
+                                    </svg>
+                                  </button>
+                                  <button
+                                    className="cancel-btn"
+                                    onMouseDown={handleCancelMouseDown}
+                                    title="Cancel"
+                                    disabled={actionLock}
+                                  >
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                                      <line x1="18" y1="6" x2="6" y2="18" />
+                                      <line x1="6" y1="6" x2="18" y2="18" />
+                                    </svg>
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </div>
                         ) : (
                           <>
-                            <div className="history-name">{item.name}</div>
+                            <div className="history-name">
+                              <span className="history-name-text">{item.name}</span>
+                              {(item.processingStatus === "queued" || item.processingStatus === "indexing") && (
+                                <span className="history-status-badge preparing">Preparing</span>
+                              )}
+                              {item.processingStatus === "awaiting-consent" && (
+                                <span className="history-status-badge consent">Needs consent</span>
+                              )}
+                              {item.processingStatus === "failed" && (
+                                <span className="history-status-badge failed">Failed</span>
+                              )}
+                            </div>
                             <div className="history-meta-row">
                               <div className="history-meta">
                                 {formatFileType(item.type, item.name)} · {formatBytes(item.size)}

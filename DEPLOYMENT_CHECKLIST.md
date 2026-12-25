@@ -41,7 +41,7 @@ These can be configured through `vercel.json`.
   - CLOUDINARY_AVATAR_FOLDER = smartdoc/avatars (optional)
   - FLASK_ASK_URL = https://<your-flask-domain>/api/document/ask
   - FLASK_INDEX_URL = https://<your-flask-domain>/api/index-from-atlas
-  - FLASK_CONVERT_URL = https://<your-flask-domain>/api/convert/word-to-pdf
+  - FLASK_INDEX_TIMEOUT_MS = 480000 (optional; 8 minutes, below the 10-minute watchdog)
 - After deploy, check: GET https://<your-node-api-domain>/healthz → { "status": "ok" }.
 
 ## 3) Flask service (backend/) on your host
@@ -65,14 +65,14 @@ These can be configured through `vercel.json`.
 3. Update Vercel envs; redeploy frontend.
 
 ## 5) Quick verifications (no local required)
-- Upload a Word document → Node stores; Node calls Flask convert → preview works.
-- Check My Documents list → processingStatus moves from "queued" → "indexing" → "done".
+- Upload a `.docx` or `.pdf` document → Node returns `201` immediately and indexes in the background; `UploadPage` polls `GET /api/document/:id/status` until `"done"` (or `"awaiting-consent"` / `"failed"`), then opens preview and chat.
+- Check My Documents list → `processingStatus` moves from `"queued"` → `"indexing"` → `"done"` (`.docx` renders client-side via `docx-preview`).
 - Open Chat on a document → ask a question → response from Flask.
 
 ## 6) Troubleshooting
 - CORS/CSRF errors: ensure FRONTEND_ORIGINS includes your exact Vercel URL (recommended) or specific domain list.
 - 401/403 from Flask doc download: SERVICE_TOKEN must match on Node and Flask.
-- Conversion failures: confirm FLASK_CONVERT_URL set and docx2pdf is available; otherwise Word files are stored as-is.
+- Indexing timeouts or failures: confirm `FLASK_INDEX_URL` is reachable and `FLASK_INDEX_TIMEOUT_MS` (default `480000` ms) is below the 10-minute watchdog; failed jobs can be retried via **Try again** (`POST /api/document/:id/retry`).
 - Password reset email not received:
   - Ensure Gmail account has 2FA and you use an App Password for MAIL_PASS.
   - Some hosts block SMTP egress. The API responds immediately, but emails may fail silently; check server logs for `Forgot-password sendMail failed` errors.

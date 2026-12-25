@@ -308,10 +308,24 @@ router.post("/logout-all", verifyToken, verifyCsrf, async (req, res) => {
 
 // Verify session - checks if cookie is valid
 router.get("/verify", verifyToken, (req, res) => {
+  const userPayload = req.user
+    ? {
+        id: req.user._id,
+        _id: req.user._id,
+        name: req.user.name,
+        email: req.user.email,
+        avatar: req.user.avatar || null,
+        role: req.user.role || "user",
+        isAdmin: Boolean(req.user.isAdmin),
+        hasPassword: Boolean(req.user.password),
+      }
+    : null;
+
   return sendSuccess(res, 200, { 
     valid: true, 
     userId: req.userId,
     hasPassword: Boolean(req.user?.password),
+    user: userPayload,
     csrfToken: req.csrfToken
   });
 });

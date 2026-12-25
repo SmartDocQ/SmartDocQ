@@ -57,10 +57,10 @@ router.post("/internal/chunks/upsert", async (req, res) => {
 
     let doc = null;
     if (documentId && mongoose.Types.ObjectId.isValid(documentId)) {
-      doc = await Document.findById(documentId);
+      doc = await Document.findById(documentId, "-data");
     }
     if (!doc && doc_id) {
-      doc = await Document.findOne({ doc_id: doc_id });
+      doc = await Document.findOne({ doc_id: doc_id }, "-data");
     }
     if (!doc) return res.status(404).json({ message: "Document not found" });
 

@@ -68,7 +68,7 @@ GENERIC_TOPICS = [
 
 _KEYWORD_SET = {k.lower() for k in GENERIC_TOPICS}
 _KEYWORD_PAT = re.compile(r"\b(" + "|".join(re.escape(k) for k in _KEYWORD_SET) + r")\b")
-_NUM_PAT = re.compile(r"^\d+(?:\.\d+){0,3}\s+.{3,80}$")
+_NUM_PAT = re.compile(r"^\d+(?:\.\d+){0,3}\.?\s+.{3,80}$")
 
 
 def _norm(s: str) -> str:

@@ -51,7 +51,7 @@ Key endpoints:
 - POST `/api/auth/login` — Creates a session and sets the JWT `auth_token` and `csrf_token` cookies
 - POST `/api/auth/logout` — Revokes the current session and clears cookies
 - POST `/api/auth/logout-all` — Revokes all active database sessions for the user (invalidation)
-- GET `/api/auth/verify` — Validates the session from cookies
+- GET `/api/auth/verify` — Validates the session from cookies and returns `{ valid, userId, hasPassword, user, csrfToken }`
 - GET `/api/auth/csrf` — Returns a synchronized CSRF token for authenticated sessions when the frontend needs to recover a missing token
 
 ### Session Security & Validation Flow
@@ -237,7 +237,8 @@ On startup the server automatically:
 
 Runs lightweight background tasks on interval:
 - **Shared Chat Cleanup**: Deletes expired public share records hourly.
-- **Stale Document Watchdog**: Every two minutes detects documents stuck in `queued` or `indexing` for more than ten minutes and safely resets them using optimistic locking (`processingVersion`) to prevent race conditions with active workers.
+- **Async Document Indexing**: `POST /api/document/upload` and `POST /api/document/upload/batch` return `201` immediately and run `triggerIndexing` in the background (bounded by `FLASK_INDEX_TIMEOUT_MS`, default `480000` ms / 8 minutes), setting `processingStatus` to `done`, `awaiting-consent`, or `failed`. Failed documents can be restarted atomically via `POST /api/document/:id/retry`, and `GET /api/document/:id/status` reports live status and `sensitiveSummary`.
+- **Stale Document Watchdog**: Every two minutes detects documents stuck in `queued` or `indexing` for more than ten minutes and safely resets them (including `indexState.build.status`) using optimistic locking (`processingVersion`) to prevent race conditions with active workers.
 
 ## Public share links
 

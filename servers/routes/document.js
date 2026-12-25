@@ -78,31 +78,17 @@ function normalizeMimetype(mimetype, filename) {
   return type || "application/octet-stream";
 }
 
-// Centralize Flask/Python backend base URL for deployments
-function deriveBaseFrom(urlStr) {
-  try {
-    const u = new URL(urlStr);
-    return u.origin; // e.g., https://smartdocq-flask-xxxx.run.app
-  } catch (_) {
-    // Try a simple prefix up to /api/
-    if (typeof urlStr === 'string') {
-      const i = urlStr.indexOf('/api/');
-      if (i > 0) return urlStr.slice(0, i);
-    }
-    return null;
-  }
-}
+const {
+  FLASK_BASE,
+  FLASK_INDEX_URL,
+  FLASK_REPLACE_TEXT_URL,
+  FLASK_FETCH_TIMEOUT,
+} = require("../utils/flaskConfig");
 
-let FLASK_BASE = (process.env.FLASK_BASE_URL || process.env.PY_API_URL || process.env.PY_API_BASE || process.env.FLASK_URL || "").replace(/\/$/, "");
-if (!FLASK_BASE && process.env.FLASK_INDEX_URL) {
-  const derived = deriveBaseFrom(process.env.FLASK_INDEX_URL);
-  if (derived) FLASK_BASE = derived.replace(/\/$/, "");
-}
-if (!FLASK_BASE) FLASK_BASE = "http://localhost:5001"; // dev fallback only
-
-const FLASK_INDEX_URL = process.env.FLASK_INDEX_URL || `${FLASK_BASE}/api/index-from-atlas`;
-const FLASK_REPLACE_TEXT_URL = process.env.FLASK_REPLACE_TEXT_URL || `${FLASK_BASE}/api/index/replace-text`;
-const FLASK_FETCH_TIMEOUT = Number(process.env.FLASK_FETCH_TIMEOUT || "45") * 1000;
+const rawIndexTimeout = Number(process.env.FLASK_INDEX_TIMEOUT_MS);
+const INDEX_TIMEOUT = Number.isFinite(rawIndexTimeout) && rawIndexTimeout > 0
+  ? rawIndexTimeout
+  : 8 * 60 * 1000; // 8 minutes, below the 10-minute watchdog
 
 const rawMb = Number(process.env.MAX_UPLOAD_SIZE_MB);
 const MAX_UPLOAD_SIZE_MB = Number.isFinite(rawMb) && rawMb > 0 ? rawMb : 15;
@@ -198,37 +184,8 @@ router.post("/upload", verifyToken, ensureActive, verifyCsrf, uploadLimiter, upl
       throw saveErr;
     }
 
-    // Trigger Flask scan+index for supported document types.
-    try {
-      const type = (finalMimetype || '').toLowerCase();
-      let textSample = '';
-      if (
-        type.includes('pdf') ||
-        type === 'text/plain' ||
-        type === 'text/csv' ||
-        type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-        type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-        type === 'application/msword'
-      ) {
-        // Ask Flask to scan-and-index; it will gate on consent and set statuses accordingly
-        await fetch(FLASK_INDEX_URL, {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'x-service-token': process.env.SERVICE_TOKEN,
-            'x-user-id': req.userId ? req.userId.toString() : ''
-          },
-          body: JSON.stringify({ documentId: doc.doc_id })
-        });
-        // Flask will set consent_state and skip indexing if sensitive & not confirmed
-      } else {
-        // Non-text binaries: fall back to async indexing trigger
-        triggerIndexing(doc._id).catch(() => {});
-      }
-    } catch (_) {
-      // If pre-scan fails, fall back to background trigger (do not block upload)
-      triggerIndexing(doc._id).catch(() => {});
-    }
+    // Start background scan + indexing without awaiting Flask
+    triggerIndexing(doc._id).catch(() => {});
 
     res.status(201).json({ 
       message: "File uploaded", 
@@ -300,31 +257,8 @@ router.post("/upload/batch", verifyToken, ensureActive, verifyCsrf, upload.array
         }
         throw saveErr;
       }
-      try {
-        const type = (finalMimetype || '').toLowerCase();
-        if (
-          type.includes('pdf') ||
-          type === 'text/plain' ||
-          type === 'text/csv' ||
-          type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-          type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-          type === 'application/msword'
-        ) {
-          await fetch(FLASK_INDEX_URL, {
-            method: 'POST',
-            headers: { 
-              'Content-Type': 'application/json',
-              'x-service-token': process.env.SERVICE_TOKEN,
-              'x-user-id': req.userId ? req.userId.toString() : ''
-            },
-            body: JSON.stringify({ documentId: doc.doc_id })
-          });
-        } else {
-          triggerIndexing(doc._id).catch(() => {});
-        }
-      } catch (_) {
-        triggerIndexing(doc._id).catch(() => {});
-      }
+      // Start background scan + indexing without awaiting Flask
+      triggerIndexing(doc._id).catch(() => {});
       created.push({ 
         documentId: doc._id, 
         doc_id: doc.doc_id, 
@@ -429,11 +363,55 @@ router.get("/:id/download", async (req, res) => {
 // Processing status for a single document
 router.get("/:id/status", verifyToken, ensureActive, async (req, res) => {
   try {
-    const doc = await Document.findOne({ _id: req.params.id, user: req.userId }).select("processingStatus processedAt processingError");
+    const doc = await Document.findOne({ _id: req.params.id, user: req.userId })
+      .select("processingStatus processedAt processingError sensitiveFound sensitiveSummary");
     if (!doc) return res.status(404).json({ message: "Document not found" });
-    res.json({ processingStatus: doc.processingStatus, processedAt: doc.processedAt, processingError: doc.processingError || "" });
+    res.json({
+      processingStatus: doc.processingStatus,
+      processedAt: doc.processedAt,
+      processingError: doc.processingError || "",
+      sensitiveFound: !!doc.sensitiveFound,
+      sensitiveSummary: doc.sensitiveSummary || null,
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+// Retry indexing atomically when a document is in "failed" state
+router.post("/:id/retry", verifyToken, ensureActive, verifyCsrf, async (req, res) => {
+  try {
+    const doc = await Document.findOneAndUpdate(
+      { _id: req.params.id, user: req.userId, processingStatus: "failed" },
+      {
+        $set: {
+          processingStatus: "queued",
+          processingError: "",
+          processingStartedAt: new Date(),
+          "indexState.build.status": "idle",
+          "indexState.build.version": null,
+          "indexState.build.reason": null,
+        },
+      },
+      { new: true, select: "-data" }
+    );
+
+    if (!doc) {
+      const existing = await Document.findOne({ _id: req.params.id, user: req.userId }).select("processingStatus");
+      if (!existing) return res.status(404).json({ message: "Document not found" });
+      return res.status(409).json({
+        message: "Document can only be retried when indexing has failed.",
+        processingStatus: existing.processingStatus,
+      });
+    }
+
+    triggerIndexing(doc._id).catch(() => {});
+    return res.json({
+      message: "Indexing restarted",
+      processingStatus: doc.processingStatus,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: err?.message || "Failed to restart indexing" });
   }
 });
 
@@ -444,7 +422,7 @@ router.delete("/:id", verifyToken, ensureActive, verifyCsrf, async (req, res) =>
     
     logger.info({ documentId, userId }, "Deleting document");
     
-    const doc = await Document.findOne({ _id: documentId, user: userId });
+    const doc = await Document.findOne({ _id: documentId, user: userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     // Delete ChromaDB vectors first before removing MongoDB data
@@ -492,8 +470,8 @@ router.put("/:id", verifyToken, ensureActive, verifyCsrf, async (req, res) => {
     }
     const doc = await Document.findOneAndUpdate(
       { _id: req.params.id, user: req.userId },
-      { name },
-      { new: true }
+      { name: name.trim() },
+      { new: true, select: "-data" }
     );
     if (!doc) return res.status(404).json({ message: "Document not found" });
     res.json({ message: "Document renamed", document: doc });
@@ -509,7 +487,7 @@ router.post("/ask", verifyToken, verifyCsrf, async (req, res) => {
     if (!doc_id) return res.status(400).json({ error: "No document selected" });
     if (!question) return res.status(400).json({ error: "No question provided" });
 
-    const doc = await Document.findOne({ _id: doc_id, user: req.userId });
+    const doc = await Document.findOne({ _id: doc_id, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ error: "Document not found" });
 
     // Here you would integrate your SmartDocQ AI / NLP logic
@@ -536,7 +514,7 @@ router.get("/:id/preview/spreadsheet", verifyToken, ensureActive, async (req, re
     if (mongoose.Types.ObjectId.isValid(id)) {
       query.$or.push({ _id: id });
     }
-    const doc = await Document.findOne(query);
+    const doc = await Document.findOne(query, "-data");
     if (!doc) {
       return res.status(404).json({ message: "Document not found" });
     }
@@ -604,7 +582,7 @@ router.post("/generate-quiz", verifyToken, ensureActive, verifyCsrf, quizLimiter
     if (mongoose.Types.ObjectId.isValid(targetDocId)) {
       query.$or.push({ _id: targetDocId });
     }
-    const doc = await Document.findOne(query);
+    const doc = await Document.findOne(query, "-data");
     if (!doc) {
       return res.status(404).json({ message: "Document not found" });
     }
@@ -659,7 +637,7 @@ router.post("/generate-flashcards", verifyToken, ensureActive, verifyCsrf, flash
     if (mongoose.Types.ObjectId.isValid(targetDocId)) {
       query.$or.push({ _id: targetDocId });
     }
-    const doc = await Document.findOne(query);
+    const doc = await Document.findOne(query, "-data");
     if (!doc) {
       return res.status(404).json({ message: "Document not found" });
     }
@@ -716,7 +694,7 @@ router.post("/summarize", verifyToken, ensureActive, verifyCsrf, summarizeLimite
       if (mongoose.Types.ObjectId.isValid(targetDocId)) {
         query.$or.push({ _id: targetDocId });
       }
-      const doc = await Document.findOne(query);
+      const doc = await Document.findOne(query, "-data");
       if (!doc) {
         return res.status(404).json({ message: "Document not found" });
       }
@@ -758,8 +736,9 @@ module.exports = router;
 
 // ---- Background Indexing Helper ----
 async function triggerIndexing(documentId) {
+  let timeoutId;
   try {
-    const doc = await Document.findById(documentId);
+    const doc = await Document.findById(documentId, "-data");
     if (!doc) return;
 
     // Mark indexing
@@ -767,18 +746,23 @@ async function triggerIndexing(documentId) {
     doc.processingError = "";
     await doc.save();
 
-    // Ask Flask to index by Atlas doc_id
+    // Ask Flask to index by Atlas doc_id with a dedicated indexing timeout
+    const controller = new AbortController();
+    timeoutId = setTimeout(() => controller.abort(), INDEX_TIMEOUT);
+
     const resp = await fetch(FLASK_INDEX_URL, {
       method: "POST",
-      headers: { 
+      headers: {
         "Content-Type": "application/json",
         "x-service-token": process.env.SERVICE_TOKEN,
-        "x-user-id": doc.user ? doc.user.toString() : ""
+        "x-user-id": doc.user ? doc.user.toString() : "",
       },
-      body: JSON.stringify({ documentId: doc.doc_id })
+      body: JSON.stringify({ documentId: doc.doc_id }),
+      signal: controller.signal,
     });
-    const payload = await resp.json().catch(()=>({}));
-    if (resp.ok) {
+    const payload = await resp.json().catch(() => ({}));
+
+    if (resp.ok && !payload.error) {
       if (payload.requireConfirmation) {
         doc.processingStatus = "awaiting-consent";
         doc.sensitiveFound = true;
@@ -796,9 +780,23 @@ async function triggerIndexing(documentId) {
     }
     await doc.save();
   } catch (err) {
+    const errorMessage =
+      err?.name === "AbortError"
+        ? "Indexing timed out. Please try again."
+        : err?.message || String(err);
     try {
-      await Document.findByIdAndUpdate(documentId, { processingStatus: "failed", processingError: err?.message || String(err) });
+      await Document.findByIdAndUpdate(documentId, {
+        $set: {
+          processingStatus: "failed",
+          processingError: errorMessage,
+          "indexState.build.status": "failed",
+          "indexState.build.reason": errorMessage,
+        },
+        $inc: { processingVersion: 1 },
+      });
     } catch (_) {}
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 }
 
@@ -806,7 +804,7 @@ async function triggerIndexing(documentId) {
 router.post('/:id/consent', verifyToken, ensureActive, verifyCsrf, async (req, res) => {
   try {
     const { consent } = req.body || {};
-    const doc = await Document.findOne({ _id: req.params.id, user: req.userId });
+    const doc = await Document.findOne({ _id: req.params.id, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: 'Document not found' });
     if (!doc.sensitiveFound) {
       return res.json({ message: 'No sensitive data detected; indexing already complete or not required.', requireConfirmation: false });
@@ -856,7 +854,7 @@ router.get('/:id/index-state', async (req, res) => {
     const provided = req.header('x-service-token');
     if (!provided || provided !== svc) return res.status(403).json({ message: 'Forbidden' });
 
-    const doc = await Document.findById(req.params.id);
+    const doc = await Document.findById(req.params.id, "-data");
     if (!doc) return res.status(404).json({ message: 'Not found' });
 
     const state = doc.indexState || {};
@@ -919,12 +917,13 @@ router.post('/:id/index-state/building', async (req, res) => {
       },
       {
         new: true,
+        select: "-data",
         runValidators: true,
       }
     );
 
     if (!doc) {
-      const exists = await Document.findById(req.params.id);
+      const exists = await Document.findById(req.params.id, "_id");
       if (!exists) {
         return res.status(404).json({ message: "Document not found" });
       }
@@ -978,7 +977,7 @@ router.post('/:id/index-state/activate', async (req, res) => {
           }
         }
       ],
-      { new: true }
+      { new: true, select: "-data" }
     );
 
     if (!doc) {
@@ -1014,7 +1013,7 @@ router.post('/:id/index-state/failed', async (req, res) => {
           "indexState.updatedAt": new Date()
         }
       },
-      { new: true }
+      { new: true, select: "-data" }
     );
 
     if (!doc) {
@@ -1053,7 +1052,7 @@ router.patch("/:id/text", verifyToken, ensureActive, verifyCsrf, async (req, res
     }
 
     // Ensure the document belongs to the user
-    const doc = await Document.findOne({ _id: req.params.id, user: req.userId });
+    const doc = await Document.findOne({ _id: req.params.id, user: req.userId }, "-data");
     if (!doc) return res.status(404).json({ message: "Document not found" });
 
     // To keep `contentHash` a SHA-256 of the stored file bytes (single source of truth),

@@ -7,6 +7,7 @@ import Quiz from "./Quiz";
 import Flashcard from "./Flashcard";
 import LiveTutor from "./LiveTutor";
 import { apiUrl, apiFetch } from "../config";
+import ChatMessageBody from "./ChatMessageBody";
 import whatsappIcon from "../Animations/whatsapp-svgrepo-com.svg";
 import twitterIcon from "../Animations/twitter-color-svgrepo-com.svg";
 import gmailIcon from "../Animations/gmail-old-svgrepo-com.svg";
@@ -55,53 +56,6 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
       revertFn && revertFn();
       showToast(err.message || 'Failed to save feedback', { type: 'error' });
     }
-  };
-
-  // Format message text to HTML with proper line breaks and formatting
-  const formatMessageText = (text) => {
-    if (!text) return '';
-
-    if (text.includes("Chat unavailable in demo") || text.includes("Query failed") || text.includes("Error contacting assistant")) {
-      return `<div>
-        <strong style="display: block; font-size: 0.95rem; font-weight: 600; margin-bottom: 2px;">⚠️ Chat unavailable in demo</strong>
-        <span style="display: block; font-size: 0.8rem; opacity: 0.85; line-height: 1.3;">AI responses aren't enabled in this deployment.</span>
-      </div>`;
-    }
-    
-    // Escape HTML to prevent XSS attacks
-    const escapeHtml = (unsafe) => {
-      return unsafe
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-    };
-    
-    let formatted = escapeHtml(text);
-    
-    // Convert line breaks to HTML
-    formatted = formatted.replace(/\n\n/g, '</p><p>');
-    formatted = formatted.replace(/\n/g, '<br>');
-    
-    // Handle bullet points
-    formatted = formatted.replace(/^• (.+)$/gm, '<li>$1</li>');
-    
-    // Handle numbered lists
-    formatted = formatted.replace(/^(\d+)\. (.+)$/gm, '<li>$2</li>');
-    
-    // Wrap in paragraphs if not already
-    if (!formatted.includes('<p>') && !formatted.includes('<li>')) {
-      formatted = `<p>${formatted}</p>`;
-    } else if (formatted.includes('<li>')) {
-      // Wrap list items in ul tags
-      formatted = formatted.replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
-    }
-    
-    // Clean up empty paragraphs
-    formatted = formatted.replace(/<p>\s*<\/p>/g, '');
-    
-    return formatted;
   };
 
   // Scroll to bottom whenever chat updates or typing status changes
@@ -258,15 +212,38 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
           </div>
         ) : (
           <ul className="chat-list">
-            {chat.map((msg, idx) => (
+            {chat.map((msg, idx) => {
+              const isLatestFallback =
+                idx === chat.length - 1 &&
+                msg.role === "assistant" &&
+                !isTyping &&
+                typeof msg.text === "string" &&
+                msg.text.includes("I couldn't find this in your document. Answer from general knowledge?");
+
+              return (
               <li key={messageKeyFor(msg, idx)} className={`chat-item ${msg.role}`}>
                 <div className="chat-bubble">
-                  <div 
-                    className="chat-message-content"
-                    dangerouslySetInnerHTML={{
-                      __html: formatMessageText(msg.text)
-                    }}
-                  />
+                  <div className="chat-message-content">
+                    <ChatMessageBody text={msg.text} role={msg.role} />
+                  </div>
+                  {isLatestFallback && (
+                    <div className="fallback-choice-actions">
+                      <button
+                        type="button"
+                        className="fallback-choice-btn primary"
+                        onClick={() => sendMessage("yes")}
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        className="fallback-choice-btn"
+                        onClick={() => sendMessage("no")}
+                      >
+                        No
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="message-actions">
                   <button 
@@ -284,6 +261,7 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
                     <>
                       <button 
                         className={`thumb-button up${feedbackMap[messageKeyFor(msg, idx)] === 'up' ? ' active' : ''}`}
+                        title="Helpful"
                         aria-label="Thumbs up"
                         onClick={() => toggleFeedback(messageKeyFor(msg, idx), idx, 'up')}
                       >
@@ -293,6 +271,7 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
                       </button>
                       <button 
                         className={`thumb-button down${feedbackMap[messageKeyFor(msg, idx)] === 'down' ? ' active' : ''}`}
+                        title="Not helpful"
                         aria-label="Thumbs down"
                         onClick={() => toggleFeedback(messageKeyFor(msg, idx), idx, 'down')}
                       >
@@ -304,7 +283,8 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
                   )}
                 </div>
               </li>
-            ))}
+              );
+            })}
             {isTyping && (
               <li className="chat-item assistant">
                 <TypingIndicator />

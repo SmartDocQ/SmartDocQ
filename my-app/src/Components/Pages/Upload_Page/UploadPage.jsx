@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./UploadPage.css";
 import { useToast } from "../../Toast/ToastContext";
 import { MAX_UPLOAD_SIZE_MB } from "../../../config";
@@ -13,12 +13,24 @@ import useUploadHistory from "./useUploadHistory";
 import useUploadChat from "./useUploadChat";
 
 import {
+  getDocumentStatus,
+  retryDocumentIndexing,
+  submitDocumentConsent,
   uploadBatchDocuments,
   uploadSingleDocument,
 } from "../../../Services/DocumentService";
 
-import { buildCurrentDocFromUpload } from "./documentMappers";
 import { formatBytes } from "./fileHelpers";
+
+const POLL_INTERVAL_MS = 2000;
+const POLL_TIMEOUT_MS = 3 * 60 * 1000;
+
+function formatSensitiveSummary(summary) {
+  if (!summary || typeof summary !== "object") return [];
+  return Object.entries(summary)
+    .filter(([, count]) => Number(count) > 0)
+    .map(([key, count]) => `${key.replace(/_/g, " ")}: ${count}`);
+}
 
 function resolveDocId(doc) {
   return doc?.documentId || doc?._id || doc?.id || null;
@@ -29,7 +41,12 @@ const UploadPage = () => {
   const [currentDoc, setCurrentDoc] = useState(null);
   const [, setUploaded] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [pendingDoc, setPendingDoc] = useState(null);
+  const [isActionPending, setIsActionPending] = useState(false);
+  const pollStartRef = useRef(null);
+  const pendingDocRef = useRef(null);
+  pendingDocRef.current = pendingDoc;
+  const selectHistoryItemRef = useRef(null);
 
   const {
     isHistoryOpen,
@@ -68,6 +85,21 @@ const UploadPage = () => {
     summarizeSelectionHandler,
   } = useUploadChat(showToast, currentDoc);
 
+  const handleUnfinishedSelect = useCallback((item) => {
+    pollStartRef.current = Date.now();
+    setPendingDoc({
+      documentId: resolveDocId(item),
+      name: item.name,
+      type: item.type,
+      size: item.size,
+      status: item.processingStatus || "queued",
+      error: item.processingError || "",
+      sensitiveSummary: item.sensitiveSummary || null,
+      consentDeclined: false,
+      timedOut: false,
+    });
+  }, []);
+
   const {
     history,
     fetchHistory,
@@ -81,9 +113,182 @@ const UploadPage = () => {
     selectFile,
     setChat,
     setIsPreviewOpen,
+    onUnfinishedSelect: handleUnfinishedSelect,
   });
 
+  selectHistoryItemRef.current = selectHistoryItem;
+
   const hasActiveDocument = !!currentDoc;
+
+  const pendingDocId = pendingDoc?.documentId || null;
+  const pendingStatus = pendingDoc?.status || null;
+  const pendingTimedOut = !!pendingDoc?.timedOut;
+  const pendingConsentDeclined = !!pendingDoc?.consentDeclined;
+
+  useEffect(() => {
+    if (!pendingDocId || pendingStatus !== "ready") return undefined;
+
+    let cancelled = false;
+    fetchHistory();
+    const timerId = setTimeout(() => {
+      if (cancelled) return;
+      const latest = pendingDocRef.current;
+      setPendingDoc(null);
+      selectHistoryItemRef.current?.({
+        ...(latest || {}),
+        documentId: pendingDocId,
+        processingStatus: "done",
+      });
+    }, 500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timerId);
+    };
+  }, [pendingDocId, pendingStatus, fetchHistory]);
+
+  useEffect(() => {
+    const shouldPoll =
+      !!pendingDocId &&
+      (pendingStatus === "queued" || pendingStatus === "indexing") &&
+      !pendingTimedOut &&
+      !pendingConsentDeclined;
+
+    if (!shouldPoll) return undefined;
+
+    let cancelled = false;
+    if (!pollStartRef.current) {
+      pollStartRef.current = Date.now();
+    }
+
+    const pollStatus = async () => {
+      if (cancelled) return;
+
+      if (Date.now() - pollStartRef.current >= POLL_TIMEOUT_MS) {
+        setPendingDoc((prev) =>
+          prev && prev.documentId === pendingDocId ? { ...prev, timedOut: true } : prev
+        );
+        fetchHistory();
+        return;
+      }
+
+      try {
+        const res = await getDocumentStatus(pendingDocId);
+        if (cancelled) return;
+
+        const nextStatus = res?.processingStatus || "queued";
+
+        if (nextStatus === "done") {
+          setPendingDoc((prev) =>
+            prev && prev.documentId === pendingDocId ? { ...prev, status: "ready", error: "" } : prev
+          );
+        } else if (nextStatus === "awaiting-consent") {
+          setPendingDoc((prev) =>
+            prev && prev.documentId === pendingDocId
+              ? {
+                  ...prev,
+                  status: "awaiting-consent",
+                  sensitiveSummary: res?.sensitiveSummary || null,
+                  consentDeclined: false,
+                }
+              : prev
+          );
+          fetchHistory();
+        } else if (nextStatus === "failed") {
+          setPendingDoc((prev) =>
+            prev && prev.documentId === pendingDocId
+              ? {
+                  ...prev,
+                  status: "failed",
+                  error: res?.processingError || "Document indexing failed.",
+                }
+              : prev
+          );
+          fetchHistory();
+        } else if (nextStatus !== pendingStatus) {
+          setPendingDoc((prev) =>
+            prev && prev.documentId === pendingDocId ? { ...prev, status: nextStatus } : prev
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setPendingDoc((prev) =>
+            prev && prev.documentId === pendingDocId
+              ? { ...prev, status: "failed", error: err?.message || "Failed to check indexing status." }
+              : prev
+          );
+        }
+      }
+    };
+
+    const intervalId = setInterval(pollStatus, POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [pendingDocId, pendingStatus, pendingTimedOut, pendingConsentDeclined, fetchHistory]);
+
+  const handleConsentDecision = async (consent) => {
+    if (!pendingDoc?.documentId || isActionPending) return;
+    setIsActionPending(true);
+    try {
+      await submitDocumentConsent(pendingDoc.documentId, consent);
+      if (consent) {
+        pollStartRef.current = Date.now();
+        setPendingDoc((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: "indexing",
+                consentDeclined: false,
+                timedOut: false,
+                error: "",
+              }
+            : null
+        );
+      } else {
+        setPendingDoc((prev) =>
+          prev ? { ...prev, consentDeclined: true } : null
+        );
+      }
+      await fetchHistory();
+    } catch (err) {
+      showToast?.(err.message || "Failed to submit consent", { type: "error" });
+    } finally {
+      setIsActionPending(false);
+    }
+  };
+
+  const handleRetryIndexing = async () => {
+    if (!pendingDoc?.documentId || isActionPending) return;
+    setIsActionPending(true);
+    try {
+      await retryDocumentIndexing(pendingDoc.documentId);
+      pollStartRef.current = Date.now();
+      setPendingDoc((prev) =>
+        prev
+          ? { ...prev, status: "queued", error: "", timedOut: false, consentDeclined: false }
+          : null
+      );
+      await fetchHistory();
+    } catch (err) {
+      showToast?.(err.message || "Failed to restart indexing", { type: "error" });
+    } finally {
+      setIsActionPending(false);
+    }
+  };
+
+  const handleDeletePending = async () => {
+    if (!pendingDoc?.documentId || isActionPending) return;
+    setIsActionPending(true);
+    try {
+      await removeHistoryItem(pendingDoc.documentId, currentDoc);
+      setPendingDoc(null);
+    } finally {
+      setIsActionPending(false);
+    }
+  };
 
   const handleUpload = async () => {
     const selected = files.length ? files : file ? [file] : [];
@@ -94,17 +299,7 @@ const UploadPage = () => {
     }
 
     setIsUploading(true);
-    setUploadProgress(0);
-
     const useBatch = selected.length > 1;
-    const start = Date.now();
-
-    const interval = setInterval(() => {
-      setUploadProgress((p) => {
-        const elapsed = Date.now() - start;
-        return Math.min(95, p + Math.max(1, Math.floor(elapsed / 500)));
-      });
-    }, 200);
 
     try {
       const res = useBatch
@@ -121,14 +316,27 @@ const UploadPage = () => {
 
         showToast?.(message, { type: "warning" });
 
-        if (data.existingDocumentId && data.existingDocId) {
-          setCurrentDoc({
-            id: data.existingDocId,
-            name: data.existingName,
-            documentId: data.existingDocumentId,
-            processingStatus: data.status,
-          });
+        if (data.existingDocumentId) {
           await fetchHistory();
+          if (data.status === "done") {
+            selectHistoryItem({
+              id: data.existingDocId || data.existingDocumentId,
+              documentId: data.existingDocumentId,
+              name: data.existingName,
+              processingStatus: "done",
+            });
+          } else {
+            pollStartRef.current = Date.now();
+            setPendingDoc({
+              documentId: data.existingDocumentId,
+              name: data.existingName || "Document",
+              status: data.status || "queued",
+              error: "",
+              sensitiveSummary: null,
+              consentDeclined: false,
+              timedOut: false,
+            });
+          }
         }
 
         return;
@@ -136,26 +344,30 @@ const UploadPage = () => {
 
       if (!res.ok) throw new Error(data.message || "Upload failed");
 
-      setUploadProgress(100);
+      clearSelectedFiles();
+      await fetchHistory();
 
       if (useBatch) {
         const count = Array.isArray(data.items) ? data.items.length : selected.length;
-        showToast?.(`Uploaded ${count} file(s)`, { type: "success" });
+        showToast?.(`Uploaded ${count} file(s). Preparing in background.`, { type: "success" });
       } else {
         const f0 = selected[0];
-        showToast?.(`Uploaded ${f0.name}`, { type: "success" });
-
-        const currentDocData = buildCurrentDocFromUpload(f0, data);
-        setCurrentDoc(currentDocData);
-        setUploaded(true);
+        pollStartRef.current = Date.now();
+        setPendingDoc({
+          documentId: data.documentId,
+          name: f0.name,
+          type: f0.type,
+          size: f0.size,
+          status: data.processingStatus || "queued",
+          error: "",
+          sensitiveSummary: null,
+          consentDeclined: false,
+          timedOut: false,
+        });
       }
-
-      clearSelectedFiles();
-      await fetchHistory();
     } catch (err) {
       showToast?.(err.message, { type: "error" });
     } finally {
-      clearInterval(interval);
       setIsUploading(false);
     }
   };
@@ -249,7 +461,97 @@ const UploadPage = () => {
               onDragLeave={onDragLeave}
               onDrop={onDrop}
             >
-              {files.length === 0 ? (
+              {isUploading ? (
+                <div className="upload-status-panel" role="status" aria-live="polite">
+                  <div className="upload-status-spinner" aria-hidden="true" />
+                  <h3 className="upload-status-heading">Uploading</h3>
+                  <p className="upload-status-subtext">Sending your document securely...</p>
+                </div>
+              ) : pendingDoc ? (
+                <div className="upload-status-panel" role="status" aria-live="polite">
+                  <div className="upload-status-file">{pendingDoc.name}</div>
+                  {pendingDoc.consentDeclined ? (
+                    <>
+                      <h3 className="upload-status-heading">File wasn&apos;t indexed</h3>
+                      <p className="upload-status-subtext">
+                        Consent was declined, so this file was not indexed for chat.
+                      </p>
+                      <div className="upload-status-actions">
+                        <button
+                          type="button"
+                          className="upload-status-btn danger"
+                          onClick={handleDeletePending}
+                          disabled={isActionPending}
+                        >
+                          {isActionPending ? "Deleting..." : "Delete file"}
+                        </button>
+                        <button
+                          type="button"
+                          className="upload-status-btn secondary"
+                          onClick={() => setPendingDoc(null)}
+                          disabled={isActionPending}
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </>
+                  ) : pendingDoc.timedOut ? (
+                    <>
+                      <h3 className="upload-status-heading">Taking longer than expected</h3>
+                      <p className="upload-status-subtext">
+                        Your document is still being prepared in the background. You can leave this screen and open it from history once ready.
+                      </p>
+                      <div className="upload-status-actions">
+                        <button
+                          type="button"
+                          className="upload-status-btn primary"
+                          onClick={() => setPendingDoc(null)}
+                        >
+                          Leave
+                        </button>
+                      </div>
+                    </>
+                  ) : pendingDoc.status === "failed" ? (
+                    <>
+                      <h3 className="upload-status-heading error">Indexing failed</h3>
+                      <p className="upload-status-subtext">
+                        {pendingDoc.error || "An error occurred while preparing this document."}
+                      </p>
+                      <div className="upload-status-actions">
+                        <button
+                          type="button"
+                          className="upload-status-btn primary"
+                          onClick={handleRetryIndexing}
+                          disabled={isActionPending}
+                        >
+                          {isActionPending ? "Restarting..." : "Try again"}
+                        </button>
+                        <button
+                          type="button"
+                          className="upload-status-btn secondary"
+                          onClick={() => setPendingDoc(null)}
+                          disabled={isActionPending}
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </>
+                  ) : pendingDoc.status === "ready" ? (
+                    <>
+                      <h3 className="upload-status-heading ready">Ready</h3>
+                      <p className="upload-status-subtext">Opening preview and chat...</p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="upload-status-spinner" aria-hidden="true" />
+                      <h3 className="upload-status-heading">Preparing your document</h3>
+                      <p className="upload-status-subtext">
+                        Scanning and indexing content so chat is accurate...
+                      </p>
+                    </>
+                  )}
+                </div>
+              ) : files.length === 0 ? (
                 <>
                   <div className="upload-icon-container">
                     <div className="upload-icon-circle">
@@ -377,17 +679,6 @@ const UploadPage = () => {
                         </div>
                       )}
                     </div>
-                    
-                    {isUploading && (
-                      <div className="progress-container-premium">
-                        <progress
-                          className="progress-native-premium"
-                          max={100}
-                          value={Math.max(0, Math.min(100, uploadProgress))}
-                        />
-                        <div className="progress-label-premium">{uploadProgress}%</div>
-                      </div>
-                    )}
                   </div>
                 </>
               )}
@@ -451,6 +742,43 @@ const UploadPage = () => {
           </div>
         )}
       </div>
+      {pendingDoc?.status === "awaiting-consent" && !pendingDoc?.consentDeclined && (
+        <div className="consent-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="consent-modal-title">
+          <div className="consent-modal-popup">
+            <h3 id="consent-modal-title" className="consent-modal-title">
+              Sensitive data detected
+            </h3>
+            <p className="consent-modal-text">
+              <strong>{pendingDoc.name}</strong> may contain sensitive information. Confirm if you want to proceed with indexing it for AI chat.
+            </p>
+            {formatSensitiveSummary(pendingDoc.sensitiveSummary).length > 0 && (
+              <div className="consent-summary-badges">
+                {formatSensitiveSummary(pendingDoc.sensitiveSummary).map((label) => (
+                  <span key={label} className="consent-summary-badge">{label}</span>
+                ))}
+              </div>
+            )}
+            <div className="consent-modal-actions">
+              <button
+                type="button"
+                className="upload-status-btn secondary"
+                onClick={() => handleConsentDecision(false)}
+                disabled={isActionPending}
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                className="upload-status-btn primary"
+                onClick={() => handleConsentDecision(true)}
+                disabled={isActionPending}
+              >
+                {isActionPending ? "Confirming..." : "Confirm & Index"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

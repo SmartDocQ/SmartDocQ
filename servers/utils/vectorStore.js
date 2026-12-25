@@ -1,19 +1,14 @@
 const fetch = require("node-fetch");
 const logger = require("../lib/logger");
-
-const FLASK_BASE = (
-  process.env.FLASK_BASE_URL ||
-  process.env.PY_API_URL ||
-  process.env.PY_API_BASE ||
-  process.env.FLASK_URL ||
-  "http://localhost:5001"
-).replace(/\/$/, "");
-
-const FLASK_FETCH_TIMEOUT = Number(process.env.FLASK_FETCH_TIMEOUT || "45") * 1000;
+const { FLASK_BASE, FLASK_FETCH_TIMEOUT } = require("./flaskConfig");
 
 async function deleteDocumentVectors(docId) {
-  if (!docId) {
+  const normalizedId = typeof docId === "string" ? docId.trim() : "";
+  if (!normalizedId) {
     throw new Error("Missing doc_id for vector deletion");
+  }
+  if (!process.env.SERVICE_TOKEN) {
+    throw new Error("SERVICE_TOKEN is not configured");
   }
 
   const controller = new AbortController();
@@ -21,7 +16,7 @@ async function deleteDocumentVectors(docId) {
 
   try {
     const response = await fetch(
-      `${FLASK_BASE}/api/document/${encodeURIComponent(docId)}`,
+      `${FLASK_BASE}/api/document/${encodeURIComponent(normalizedId)}`,
       {
         method: "DELETE",
         headers: {

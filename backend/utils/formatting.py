@@ -20,15 +20,11 @@ OUT_OF_DOC_PATTERNS = (
 )
 
 def format_response(text: str) -> str:
-    """Improve the formatting of AI responses for better readability."""
-    text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)
-    text = re.sub(r'[ \t]+', ' ', text)
-    text = re.sub(r'(\w)\. ([A-Z])', r'\1.\n\n\2', text)
-    text = re.sub(r'^\s*[-•*]\s*', '• ', text, flags=re.MULTILINE)
-    text = re.sub(r'^\s*(\d+)\.\s*', r'\1. ', text, flags=re.MULTILINE)
-    text = re.sub(r'([.!?])\s*(•|\d+\.)', r'\1\n\n\2', text)
-    text = re.sub(r':(\s*)(•|\d+\.)', r':\n\n\1\2', text)
-    text = re.sub(r'([^:\n]):\s*\n', r'\1:\n\n', text)
+    """Normalize excessive blank lines while preserving Markdown formatting."""
+    if not text:
+        return ""
+    text = text.replace("\r\n", "\n")
+    text = re.sub(r"\n[ \t]*\n(?:[ \t]*\n)+", "\n\n", text)
     return text.strip()
 
 def is_out_of_doc_answer(text: str) -> bool:

@@ -119,6 +119,24 @@ export function useAuth() {
         if (stored) {
           setUser(stored);
           await checkSession({ silent: true });
+        } else {
+          // Restore user from valid httpOnly session cookie if localStorage is empty
+          const res = await fetch(apiUrl("/api/auth/verify"), {
+            credentials: "include",
+          });
+          if (res.ok) {
+            const payload = await res.json().catch(() => ({}));
+            const apiUser = payload?.data?.user || payload?.user;
+            const validated = safeParseUser(
+              apiUser ? JSON.stringify(apiUser) : null
+            );
+            if (validated) {
+              try {
+                localStorage.setItem("user", JSON.stringify(validated));
+              } catch {}
+              setUser(validated);
+            }
+          }
         }
       } catch (err) {
         console.error("Auth init failed:", err);

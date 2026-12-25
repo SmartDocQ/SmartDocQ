@@ -164,6 +164,7 @@ router.get("/dashboard", verifyToken, isAdmin, async (req, res) => {
 
     // Get recent activities
     const recentDocuments = await Document.find()
+      .select("-data")
       .populate("user", "username email")
       .sort({ uploadedAt: -1 })
       .limit(20);
@@ -571,7 +572,7 @@ router.delete("/documents/:id", verifyToken, isAdmin, verifyCsrf, validate(idPar
   try {
     const documentId = req.validated.params.id;
 
-    const doc = await Document.findById(documentId);
+    const doc = await Document.findById(documentId, "-data");
     if (!doc) {
       return sendError(res, 404, "Document not found");
     }
@@ -638,6 +639,7 @@ router.get("/logs", verifyToken, isAdmin, async (req, res) => {
     const level = req.query.level || "";
     
     const recentDocs = await Document.find()
+      .select("-data")
       .populate("user", "username")
       .sort({ uploadedAt: -1 })
       .limit(100);

@@ -10,6 +10,7 @@ React app created with Create React App and configured for deployment on Vercel.
 - **Google OAuth Login**: Integrated Google Sign-In with auto-linking of existing emails.
 - **Admin Dashboard**: Comprehensive dashboard for viewing active users, documents, and system performance metrics.
 - **Drag-and-Drop Document Upload**: Smooth uploading with client-side upload boundary validations.
+- **Async Indexing Status & Consent Gate**: Polls document indexing status after upload (and when opening unfinished history items) before opening Preview and Chat, with sensitive-data consent, retry, and 3-minute timeout handling.
 - **Chat Sharing and PDF Export**: Share read-only snapshots and export public chats directly as PDFs.
 - **Internationalization (i18next)**: Multi-language support out of the box.
 - **Accessible Modal Dialogs**: Integrated with `focus-trap-react` for WCAG accessibility.

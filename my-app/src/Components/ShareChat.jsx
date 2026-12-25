@@ -3,21 +3,7 @@ import { useParams } from 'react-router-dom';
 import './Chat.css';
 import { useToast } from './Toast/ToastContext';
 import { exportSharedChat, getSharedChat } from '../Services/ServiceChat';
-import DOMPurify from 'dompurify';
-
-const formatToSafeHtml = (text) => {
-  if (!text) return '';
-  const normalized = String(text).replace(/\r\n/g, '\n');
-  let html = normalized;
-  html = html.replace(/\n\n+/g, '</p><p>');
-  html = html.replace(/\n/g, '<br />');
-  if (!html.includes('<p>')) html = `<p>${html}</p>`;
-
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ['p', 'br'],
-    ALLOWED_ATTR: [],
-  });
-};
+import ChatMessageBody from './ChatMessageBody';
 
 const ShareChat = () => {
   const { shareId } = useParams();
@@ -189,10 +175,9 @@ const ShareChat = () => {
             {messages.map((m, i) => (
               <li key={getMessageKey(m, i)} className={`chat-item ${m.role}`}>
                 <div className="chat-bubble">
-                  <div
-                    className="chat-message-content"
-                    dangerouslySetInnerHTML={{ __html: formatToSafeHtml(m.text) }}
-                  />
+                  <div className="chat-message-content">
+                    <ChatMessageBody text={m.text} role={m.role} />
+                  </div>
                 </div>
                 <div className="message-actions">
                   <button

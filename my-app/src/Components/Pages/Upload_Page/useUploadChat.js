@@ -16,8 +16,9 @@ export default function useUploadChat(showToast, currentDoc) {
   const [isTyping, setIsTyping] = useState(false);
   const latestRequestRef = useRef(0);
 
-  const sendMessageHandler = async () => {
-    const text = chatInput.trim();
+  const sendMessageHandler = async (overrideText) => {
+    const isOverride = typeof overrideText === "string";
+    const text = (isOverride ? overrideText : chatInput).trim();
     if (!text || isTyping) return;
 
     const docId = resolveDocId(currentDoc);
@@ -29,7 +30,9 @@ export default function useUploadChat(showToast, currentDoc) {
 
     const now = Date.now();
     setChat((prev) => [...prev, { role: "user", text, at: now }]);
-    setChatInput("");
+    if (!isOverride) {
+      setChatInput("");
+    }
     setIsTyping(true);
     const requestId = ++latestRequestRef.current;
 

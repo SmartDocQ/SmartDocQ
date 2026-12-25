@@ -189,43 +189,69 @@ def contains_profanity(text: str) -> bool:
 GREET_WORDS = {
     "hi", "hello", "hey", "yo", "hola", "namaste",
     "good morning", "good afternoon", "good evening",
-    "gm", "gn"
+    "gm", "gn", "howdy",
 }
 
-SMALL_TALK = {"how are you", "what's up", "sup", "howdy"}
-WISHES = {"have a nice day", "good day", "good night"}
+SMALL_TALK = {"how are you", "whats up", "what's up", "sup"}
+
+THANKS_WORDS = {
+    "tq", "ty", "thx", "tx", "thanks", "thank you", "thank u", "tysm",
+    "much appreciated", "appreciate it",
+}
+
+GOODBYE_WORDS = {
+    "bye", "goodbye", "see you", "see ya", "cya", "take care",
+    "have a nice day", "good day", "good night",
+}
+
+ACK_WORDS = {
+    "ok", "okay", "k", "kk", "cool", "got it", "understood",
+    "alright", "nice", "great", "awesome", "sure", "sounds good",
+    "makes sense", "noted",
+}
+
+# Strip emojis / pictographs / variation selectors and punctuation, keeping letters/digits/spaces.
+_NON_WORD_OR_SPACE_RE = re.compile(r"[^\w\s]+", re.UNICODE)
 
 
 def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").strip().lower())
 
 
+def _norm_smalltalk(s: str) -> str:
+    cleaned = _NON_WORD_OR_SPACE_RE.sub(" ", (s or "").lower())
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def classify_smalltalk(text: str) -> str | None:
+    raw = _norm(text)
+    if not raw or len(raw) > 50:
+        return None
+
+    s_clean = _norm_smalltalk(raw)
+    if not s_clean:
+        return None
+
+    # If the user asked a question, only treat known small-talk questions as small talk.
+    if "?" in raw:
+        return "greeting" if s_clean in SMALL_TALK else None
+
+    if s_clean in GREET_WORDS or s_clean in SMALL_TALK:
+        return "greeting"
+    if re.fullmatch(r"(?:hi|hello|hey|yo|hola|namaste)\s+there", s_clean):
+        return "greeting"
+    if s_clean in THANKS_WORDS:
+        return "thanks"
+    if s_clean in GOODBYE_WORDS:
+        return "goodbye"
+    if s_clean in ACK_WORDS:
+        return "ack"
+
+    return None
+
+
 def is_greeting_or_smalltalk(text: str) -> bool:
-    s = _norm(text)
-    if not s:
-        return False
-
-    # Only treat short messages as greetings/small-talk.
-    # This avoids misclassifying real questions that merely contain words like "hey".
-    if len(s) > 40:
-        return False
-
-    # Normalize simple trailing punctuation.
-    s_trim = re.sub(r"[\s\.!?,]+$", "", s)
-
-    # If it's a question, only allow the known small-talk questions (e.g., "how are you?").
-    if "?" in s:
-        return s_trim in SMALL_TALK
-
-    # Non-question: match only if the whole message is essentially a greeting/smalltalk/wish.
-    if s_trim in GREET_WORDS or s_trim in SMALL_TALK or s_trim in WISHES:
-        return True
-
-    # Allow a small set of friendly variants like "hello there".
-    if re.fullmatch(r"(?:hi|hello|hey|yo|hola|namaste)\s+there", s_trim):
-        return True
-
-    return False
+    return classify_smalltalk(text) is not None
 
 
 # ====== JAILBREAK / PROMPT-INJECTION (USER INPUT) ======

@@ -3,6 +3,7 @@ import {
   deleteDocument,
   downloadDocument,
   fetchDocuments,
+  getDocumentStatus,
   pinDocument,
   renameDocument,
   unpinDocument,
@@ -22,6 +23,7 @@ export default function useUploadHistory(showToast, setters) {
     selectFile,
     setChat,
     setIsPreviewOpen,
+    onUnfinishedSelect,
   } = setters;
 
   const [history, setHistory] = useState([]);
@@ -68,6 +70,9 @@ export default function useUploadHistory(showToast, setters) {
 
       await renameDocument(id, newName);
 
+      setHistory((prev) =>
+        prev.map((x) => (x.id === id ? { ...x, name: newName } : x))
+      );
       showToast?.(`Renamed to "${newName}"`, { type: "success" });
       fetchHistory();
     } catch (err) {
@@ -112,6 +117,27 @@ export default function useUploadHistory(showToast, setters) {
       if (!resolvedId) {
         showToast?.("Missing document ID for selection", { type: "error" });
         return;
+      }
+
+      if (item.processingStatus && item.processingStatus !== "done") {
+        const statusData = await getDocumentStatus(resolvedId);
+        if (latestSelectionRef.current !== selectionId) return;
+        const liveStatus = statusData?.processingStatus || item.processingStatus;
+        if (liveStatus !== "done") {
+          setCurrentDoc(null);
+          setUploaded(false);
+          setIsPreviewOpen(false);
+          setChat([]);
+          onUnfinishedSelect?.({
+            ...item,
+            documentId: resolvedId,
+            processingStatus: liveStatus,
+            processingError: statusData?.processingError || item.processingError || "",
+            sensitiveFound: !!statusData?.sensitiveFound,
+            sensitiveSummary: statusData?.sensitiveSummary || item.sensitiveSummary || null,
+          });
+          return;
+        }
       }
 
       setCurrentDoc(item);

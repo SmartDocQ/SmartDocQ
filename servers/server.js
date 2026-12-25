@@ -296,7 +296,9 @@ async function onDbOpen() {
             $set: {
               processingStatus: "failed",
               processingError: "Processing timed out after 10 minutes. Please re-upload.",
-              processedAt: new Date()
+              processedAt: new Date(),
+              "indexState.build.status": "failed",
+              "indexState.build.reason": "Processing timed out after 10 minutes."
             },
             $inc: { processingVersion: 1 } // Increment version
           },
