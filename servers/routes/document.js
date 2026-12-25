@@ -614,7 +614,7 @@ router.post("/generate-quiz", verifyToken, ensureActive, verifyCsrf, quizLimiter
     res.status(flaskRes.status).json(data);
   } catch (err) {
     logger.error({ err }, "Error generating quiz");
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: "Failed to generate quiz" });
   }
 });
 
@@ -667,7 +667,7 @@ router.post("/generate-flashcards", verifyToken, ensureActive, verifyCsrf, flash
     res.status(flaskRes.status).json(data);
   } catch (err) {
     logger.error({ err }, "Error generating flashcards");
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: "Failed to generate flashcards" });
   }
 });
 
@@ -728,7 +728,7 @@ router.post("/summarize", verifyToken, ensureActive, verifyCsrf, summarizeLimite
     res.status(flaskRes.status).json(data);
   } catch (err) {
     logger.error({ err }, "Error in summarization");
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Failed to summarize text" });
   }
 });
 
@@ -833,7 +833,12 @@ router.get('/:id/_meta', async (req, res) => {
     const svc = process.env.SERVICE_TOKEN;
     const provided = req.header('x-service-token');
     if (!provided || provided !== svc) return res.status(403).json({ message: 'Forbidden' });
-    const doc = await Document.findById(req.params.id).select('contentHash sensitiveFound consentConfirmed sensitiveSummary processingStatus');
+    const mongoose = require('mongoose');
+    const query = { $or: [{ doc_id: req.params.id }] };
+    if (mongoose.Types.ObjectId.isValid(req.params.id)) {
+      query.$or.push({ _id: req.params.id });
+    }
+    const doc = await Document.findOne(query).select('contentHash sensitiveFound consentConfirmed sensitiveSummary processingStatus');
     if (!doc) return res.status(404).json({ message: 'Not found' });
     res.json({
       contentHash: doc.contentHash || null,
@@ -843,7 +848,8 @@ router.get('/:id/_meta', async (req, res) => {
       processingStatus: doc.processingStatus
     });
   } catch (err) {
-    res.status(500).json({ message: err?.message || 'Meta fetch failed' });
+    logger.error({ err, documentId: req.params.id }, 'Meta fetch failed');
+    res.status(500).json({ message: 'Meta fetch failed' });
   }
 });
 

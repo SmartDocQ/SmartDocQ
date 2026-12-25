@@ -55,7 +55,7 @@
   display: grid;
   grid-template-columns: 180px minmax(200px, 240px);
   align-items: center;
-  gap: 16px;
+  gap: 32px;
 }
 
 .flashcard-settings .setting-group label {

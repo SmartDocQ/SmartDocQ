@@ -526,11 +526,23 @@
   gap: 12px; 
   width: 100%;
   max-width: 960px;
-  margin: 10px auto 0;
-  padding: 16px;
+  margin: 0 auto;
+  padding: 8px 16px 6px;
   box-sizing: border-box;
   background: transparent;
-  border-top: 1px solid rgba(241, 240, 235, 0.12);
+  flex-shrink: 0;
+}
+
+.chat-disclaimer {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto 10px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: rgba(241, 240, 235, 0.48);
   flex-shrink: 0;
 }
 
@@ -760,7 +772,13 @@
   }
   
   .chat-input-row {
-    padding: 12px;
+    padding: 6px 12px 4px;
+  }
+
+  .chat-disclaimer {
+    padding: 0 12px;
+    margin-bottom: 8px;
+    font-size: 0.72rem;
   }
   
   .chat-input {

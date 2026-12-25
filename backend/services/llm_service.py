@@ -18,10 +18,10 @@ _SUSPICIOUS_PATTERNS: list[str] = [
     r"jailbreak",
 ]
 
-def sanitize_context(context: str, max_chars: int = 12000) -> str:
+def sanitize_context(context: str, max_chars: int | None = 12000) -> str:
     """Treat document text as untrusted input.
 
-    Removes obvious prompt-injection phrases and limits size.
+    Removes obvious prompt-injection phrases and optionally limits size.
     This is a best-effort mitigation; the primary defense is the prompt rules.
     """
     text = (context or "").strip()
@@ -29,7 +29,7 @@ def sanitize_context(context: str, max_chars: int = 12000) -> str:
     for pattern in _SUSPICIOUS_PATTERNS:
         text = re.sub(pattern, "[FILTERED]", text, flags=re.IGNORECASE)
 
-    if len(text) > max_chars:
+    if max_chars is not None and max_chars > 0 and len(text) > max_chars:
         text = text[:max_chars]
 
     return text

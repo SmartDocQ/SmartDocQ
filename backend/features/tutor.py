@@ -6,10 +6,10 @@ import re
 from flask import Blueprint, jsonify, request
 
 from services.llm_router import generate as router_generate
-from services.retrieval_service import retrieve_context, fetch_doc_meta_cached
+from services.retrieval_service import retrieve_context, fetch_doc_meta_from_node
 from services.vector_versioning import get_reindex_status
 from indexing.indexer import start_background_indexing
-from state.memory_store import consent_state
+from services.document_service import ConsentRequiredError, MetadataUnavailableError, check_document_consent
 from services.llm_service import sanitize_context
 from utils.security import contains_jailbreak_attempt, contains_profanity, URL_REGEX
 
@@ -75,13 +75,15 @@ def create_tutor_lesson():
     if URL_REGEX.search(question) or contains_profanity(question) or contains_jailbreak_attempt(question):
         return jsonify({"error": "Please ask a safe, document-related question without links"}), 422
 
-    consent = consent_state.get(doc_id) or {}
-    if consent.get("sensitive") and not consent.get("confirmed"):
-        return jsonify({"error": "Please confirm consent to use this sensitive document before starting the tutor"}), 403
+    try:
+        meta = check_document_consent(doc_id, fetch_doc_meta_from_node)
+    except ConsentRequiredError:
+        return jsonify({"error": "Consent is needed before this document can be used."}), 403
+    except MetadataUnavailableError:
+        return jsonify({"error": "Document metadata is currently unavailable. Please try again."}), 503
 
     try:
         try:
-            meta = fetch_doc_meta_cached(doc_id) or {}
             status = get_reindex_status(doc_id, current_file_hash=meta.get("contentHash"))
             if status.reason in ("no_vectors", "model_mismatch", "content_hash_mismatch", "error"):
                 start_background_indexing(doc_id)
@@ -93,7 +95,8 @@ def create_tutor_lesson():
 
         context, err = retrieve_context(question, doc_id)
         if err:
-            return jsonify({"error": err}), 502
+            logger.error("Tutor retrieval failed for doc_id=%s: %s", doc_id, err)
+            return jsonify({"error": "Unable to retrieve document context right now. Please try again."}), 502
         if not context:
             return jsonify({"error": "No relevant indexed content found. Please wait for indexing to finish, then try again."}), 409
 

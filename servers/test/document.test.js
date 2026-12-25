@@ -659,4 +659,38 @@ test('POST /:id/index-state/building route tests', async (t) => {
       server.close();
     }
   });
+
+  await t.test('GET /:id/_meta resolves document by doc_id as well as _id', async () => {
+    const originalDocFindOne = Document.findOne;
+    let capturedQuery = null;
+
+    Document.findOne = (query) => {
+      capturedQuery = query;
+      return {
+        select: async () => ({
+          contentHash: 'abc',
+          sensitiveFound: true,
+          consentConfirmed: false,
+          sensitiveSummary: { email: 1 },
+          processingStatus: 'awaiting-consent',
+        }),
+      };
+    };
+
+    const server = app.listen(0);
+    const { port } = server.address();
+    try {
+      const res = await fetch(`http://localhost:${port}/api/document/custom-doc-id-123/_meta`, {
+        headers: { 'x-service-token': 'test-token' },
+      });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.sensitiveFound, true);
+      assert.strictEqual(data.consentConfirmed, false);
+      assert.deepStrictEqual(capturedQuery.$or, [{ doc_id: 'custom-doc-id-123' }]);
+    } finally {
+      Document.findOne = originalDocFindOne;
+      server.close();
+    }
+  });
 });

@@ -314,6 +314,9 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
           {isTyping ? 'Sending...' : 'Send'}
         </button>
       </div>
+      <p className="chat-disclaimer">
+        SmartDocQ isn&apos;t always right. Double-check important details in your file.
+      </p>
       {showQuiz && documentId && (
         <Quiz
           docId={documentId}
