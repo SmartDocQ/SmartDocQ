@@ -1,7 +1,31 @@
+import logging
+import time
+from unittest.mock import ANY, MagicMock, patch
+
 import pytest
-from unittest.mock import MagicMock, patch, ANY
-from services.llm_router import LLMRouter, ROUTING_POLICY, _classify_error
-from config import TEXT_MODEL, GROQ_MODEL, CEREBRAS_PRIMARY_MODEL, CEREBRAS_FALLBACK_MODEL
+from google.api_core import exceptions as google_exceptions
+
+import config
+from config import GROQ_MODEL, TEXT_MODEL
+from services.llm_router import (
+    EmptyResponseError,
+    LLMRouter,
+    ROUTING_POLICY,
+    TruncatedResponseError,
+    _classify_error,
+)
+
+
+class _StatusError(Exception):
+    def __init__(self, status_code: int, message: str = "err"):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+@pytest.fixture(autouse=True)
+def _mock_api_keys(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "test-groq-key")
 
 
 def test_task_validation():
@@ -11,22 +35,29 @@ def test_task_validation():
 
 
 def test_routing_policy_is_configured():
-    assert ROUTING_POLICY["qa"] == ("gemini", "groq", "cerebras")
-    assert ROUTING_POLICY["general_qa"] == ("groq", "gemini", "cerebras")
-    assert ROUTING_POLICY["summarization"] == ("gemini", "groq", "cerebras")
-    assert ROUTING_POLICY["quiz"] == ("groq", "gemini", "cerebras")
-    assert ROUTING_POLICY["flashcards"] == ("groq", "gemini", "cerebras")
-    assert ROUTING_POLICY["conversation"] == ("groq", "gemini", "cerebras")
+    assert ROUTING_POLICY["qa"] == ("gemini", "groq")
+    assert ROUTING_POLICY["general_qa"] == ("groq", "gemini")
+    assert ROUTING_POLICY["summarization"] == ("gemini", "groq")
+    assert ROUTING_POLICY["quiz"] == ("groq", "gemini")
+    assert ROUTING_POLICY["flashcards"] == ("groq", "gemini")
+    assert ROUTING_POLICY["conversation"] == ("groq", "gemini")
 
 
-def test_classify_error():
-    assert _classify_error(Exception("429 Too Many Requests")) == "rate_limit"
-    assert _classify_error(Exception("DeadlineExceeded timeout")) == "timeout"
-    assert _classify_error(Exception("401 Unauthorized API_KEY")) == "auth_error"
-    assert _classify_error(Exception("400 BadRequest invalid parameter")) == "invalid_request"
-    assert _classify_error(Exception("503 Service Unavailable")) == "server_error"
-    assert _classify_error(Exception("Connection error")) == "network_error"
-    assert _classify_error(Exception("Some random error")) == "unknown"
+def test_classify_error_by_type_and_status_code_not_text():
+    assert _classify_error(Exception("429 Too Many Requests timeout 401")) == "unknown"
+    assert _classify_error(_StatusError(429, "anything")) == "rate_limit"
+    assert _classify_error(_StatusError(401, "anything")) == "auth_error"
+    assert _classify_error(_StatusError(402, "anything")) == "auth_error"
+    assert _classify_error(_StatusError(403, "anything")) == "auth_error"
+    assert _classify_error(_StatusError(404, "anything")) == "model_not_found"
+    assert _classify_error(_StatusError(408, "anything")) == "timeout"
+    assert _classify_error(_StatusError(503, "anything")) == "server_error"
+    assert _classify_error(_StatusError(400, "anything")) == "invalid_request"
+    assert _classify_error(TimeoutError("x")) == "timeout"
+    assert _classify_error(ConnectionError("x")) == "network_error"
+    assert _classify_error(google_exceptions.ResourceExhausted("x")) == "rate_limit"
+    assert _classify_error(EmptyResponseError("x")) == "empty_response"
+    assert _classify_error(TruncatedResponseError("x")) == "truncated_response"
 
 
 @patch.object(LLMRouter, "_generate_gemini")
@@ -37,7 +68,6 @@ def test_primary_provider_selection(mock_groq, mock_gemini):
 
     router = LLMRouter()
 
-    # QA (Primary: Gemini)
     res = router.generate(task="qa", prompt="What is SmartDoc?")
     assert res["provider"] == "gemini"
     assert res["model"] == TEXT_MODEL
@@ -46,108 +76,134 @@ def test_primary_provider_selection(mock_groq, mock_gemini):
     assert res["fallback_reason"] is None
     mock_gemini.assert_called_once()
 
-    mock_gemini.reset_mock()
-    mock_groq.reset_mock()
-
-    # General QA (Primary: Groq)
-    res = router.generate(task="general_qa", prompt="Hello world")
-    assert res["provider"] == "groq"
-    assert res["model"] == GROQ_MODEL
-    assert res["text"] == "Groq answer"
-    assert res["fallback_used"] is False
-    assert res["fallback_reason"] is None
+    res2 = router.generate(task="general_qa", prompt="Hello world")
+    assert res2["provider"] == "groq"
+    assert res2["model"] == GROQ_MODEL
+    assert res2["text"] == "Groq answer"
+    assert res2["fallback_used"] is False
     mock_groq.assert_called_once()
 
 
 @patch.object(LLMRouter, "_generate_gemini")
 @patch.object(LLMRouter, "_generate_groq")
-def test_fallback_on_rate_limit(mock_groq, mock_gemini):
-    mock_gemini.side_effect = Exception("429 RESOURCE_EXHAUSTED Rate limit exceeded")
-    mock_groq.return_value = "Fallback Groq Answer"
+def test_fallback_on_empty_missing_model_auth_rate_limit_timeout_and_server_error(mock_groq, mock_gemini):
+    for err, expected_reason in [
+        (EmptyResponseError("empty"), "empty_response"),
+        (_StatusError(404, "missing model"), "model_not_found"),
+        (_StatusError(401, "bad key"), "auth_error"),
+        (_StatusError(429, "rate limit"), "rate_limit"),
+        (TimeoutError("timed out"), "timeout"),
+        (_StatusError(503, "server down"), "server_error"),
+    ]:
+        router = LLMRouter()
+        mock_gemini.reset_mock()
+        mock_groq.reset_mock()
+        mock_gemini.side_effect = err
+        mock_groq.return_value = "Fallback Groq Answer"
+
+        res = router.generate(task="qa", prompt="Explain RAG")
+        assert res["provider"] == "groq"
+        assert res["text"] == "Fallback Groq Answer"
+        assert res["fallback_used"] is True
+        assert res["fallback_reason"] == expected_reason
+
+
+def test_skip_missing_api_keys_and_all_unavailable(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "test-groq-key")
 
     router = LLMRouter()
+    with patch.object(router, "_generate_gemini") as mock_gem, patch.object(
+        router, "_generate_groq", return_value="Groq ok"
+    ) as mock_groq:
+        res = router.generate(task="qa", prompt="Hi")
+        mock_gem.assert_not_called()
+        mock_groq.assert_called_once()
+        assert res["fallback_used"] is False
+        assert res["provider"] == "groq"
 
-    res = router.generate(task="qa", prompt="Explain RAG")
-
-    assert res["provider"] == "groq"
-    assert res["model"] == GROQ_MODEL
-    assert res["text"] == "Fallback Groq Answer"
-    assert res["fallback_used"] is True
-    assert res["fallback_reason"] == "rate_limit"
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
+    with pytest.raises(RuntimeError, match="No LLM providers"):
+        router.generate(task="qa", prompt="Hi")
 
 
-@patch.object(LLMRouter, "_generate_gemini")
-@patch.object(LLMRouter, "_generate_groq")
-def test_non_fallback_on_auth_error(mock_groq, mock_gemini):
-    mock_gemini.side_effect = Exception("401 Invalid API_KEY specified")
+def test_rate_limit_and_auth_cooldowns_and_error_log(caplog):
+    router = LLMRouter()
+    with caplog.at_level(logging.ERROR), patch.object(
+        router, "_generate_gemini", side_effect=_StatusError(429)
+    ) as mock_gem, patch.object(router, "_generate_groq", return_value="Groq ok"):
+        res1 = router.generate(task="qa", prompt="Q1")
+        assert res1["provider"] == "groq"
+        res2 = router.generate(task="qa", prompt="Q2")
+        assert res2["provider"] == "groq"
+        assert mock_gem.call_count == 1
+
+    router2 = LLMRouter()
+    caplog.clear()
+    with caplog.at_level(logging.ERROR), patch.object(
+        router2, "_generate_gemini", side_effect=_StatusError(401)
+    ) as mock_gem2, patch.object(router2, "_generate_groq", return_value="Groq ok"):
+        res = router2.generate(task="qa", prompt="Q1")
+        assert res["provider"] == "groq"
+        assert any("auth_error" in rec.message for rec in caplog.records)
+        router2.generate(task="qa", prompt="Q2")
+        assert mock_gem2.call_count == 1
+
+
+@patch("services.llm_router.groq.Groq")
+def test_groq_client_sets_max_retries_zero(mock_groq_cls):
+    router = LLMRouter()
+    router._get_groq_client()
+    mock_groq_cls.assert_called_once_with(api_key="test-groq-key", max_retries=0)
+
+
+@patch.object(LLMRouter, "_get_groq_client")
+def test_gpt_oss_reasoning_effort_low_and_cutoff_json_failure(mock_get_client):
+    mock_client = MagicMock()
+    mock_choice = MagicMock()
+    mock_choice.finish_reason = "length"
+    mock_choice.message.content = '{"questions": [{"q":'
+    mock_completion = MagicMock()
+    mock_completion.choices = [mock_choice]
+    mock_client.chat.completions.create.return_value = mock_completion
+    mock_get_client.return_value = mock_client
 
     router = LLMRouter()
+    with pytest.raises(TruncatedResponseError):
+        router._generate_groq("Prompt", response_json=True, temperature=0.4, max_tokens=500, timeout=10)
 
-    with pytest.raises(Exception, match="401 Invalid API_KEY"):
-        router.generate(task="qa", prompt="Explain RAG")
+    kwargs = mock_client.chat.completions.create.call_args[1]
+    assert kwargs["reasoning_effort"] == "low"
+    assert kwargs["max_tokens"] == 2048
 
-    mock_groq.assert_not_called()
 
-
-@patch.object(LLMRouter, "_generate_gemini")
-@patch.object(LLMRouter, "_generate_groq")
-@patch.object(LLMRouter, "_generate_cerebras")
-def test_cerebras_provider_fallback(mock_cerebras, mock_groq, mock_gemini):
-    mock_gemini.side_effect = Exception("429 Rate limit")
-    mock_groq.side_effect = Exception("503 Service Unavailable")
-    mock_cerebras.return_value = "Cerebras 70B Answer"
-
+def test_per_task_budgets_and_shared_deadline():
     router = LLMRouter()
-    res = router.generate(task="qa", prompt="Explain deep learning")
+    assert router._budget_for_task("qa") < router._budget_for_task("quiz")
+    assert router._budget_for_task("quiz") == router._budget_for_task("flashcards")
+    assert router._budget_for_task("quiz") == router._budget_for_task("summarization")
 
-    assert res["provider"] == "cerebras"
-    assert res["model"] == CEREBRAS_PRIMARY_MODEL
-    assert res["text"] == "Cerebras 70B Answer"
-    assert res["fallback_used"] is True
-    assert res["fallback_reason"] == "server_error"
-    mock_cerebras.assert_called_once()
+    expired_deadline = time.perf_counter() - 0.1
+    with pytest.raises(TimeoutError):
+        router.generate(task="quiz", prompt="Test", deadline=expired_deadline)
 
 
-@patch.object(LLMRouter, "_generate_gemini")
-@patch.object(LLMRouter, "_generate_groq")
-@patch.object(LLMRouter, "_generate_cerebras")
-def test_cerebras_internal_model_fallback(mock_cerebras, mock_groq, mock_gemini):
-    mock_gemini.side_effect = Exception("429 Rate limit")
-    mock_groq.side_effect = Exception("504 Gateway Timeout")
-
-    def cerebras_side_effect(*args, **kwargs):
-        if kwargs.get("model") == CEREBRAS_PRIMARY_MODEL:
-            raise Exception("429 Rate limit exceeded on 70B")
-        return "Cerebras 8B Answer"
-
-    mock_cerebras.side_effect = cerebras_side_effect
-
+def test_safe_observability_logging_never_logs_prompts_or_keys(caplog):
     router = LLMRouter()
-    res = router.generate(task="qa", prompt="Explain neural networks")
+    secret_prompt = "TOP_SECRET_PROMPT_CONTENT_XYZ"
+    with caplog.at_level(logging.INFO), patch.object(
+        router, "_generate_gemini", return_value="OK"
+    ):
+        router._last_usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+        router.generate(task="qa", prompt=secret_prompt)
 
-    assert res["provider"] == "cerebras"
-    assert res["model"] == CEREBRAS_FALLBACK_MODEL
-    assert res["text"] == "Cerebras 8B Answer"
-    assert res["fallback_used"] is True
-    assert res["fallback_reason"] == "cerebras_model_rate_limit"
-
-
-@patch.object(LLMRouter, "_generate_gemini")
-@patch.object(LLMRouter, "_generate_groq")
-@patch.object(LLMRouter, "_generate_cerebras")
-def test_cerebras_non_retryable_auth_error(mock_cerebras, mock_groq, mock_gemini):
-    mock_gemini.side_effect = Exception("429 Rate limit")
-    mock_groq.side_effect = Exception("429 Rate limit")
-    mock_cerebras.side_effect = Exception("401 Unauthorized API key")
-
-    router = LLMRouter()
-
-    with pytest.raises(Exception, match="401 Unauthorized"):
-        router.generate(task="qa", prompt="Test auth")
-
-    # Should only call Cerebras primary model once and fail immediately without attempting fallback model
-    assert mock_cerebras.call_count == 1
-    assert mock_cerebras.call_args[1]["model"] == CEREBRAS_PRIMARY_MODEL
+    joined = "\n".join(rec.message for rec in caplog.records)
+    assert "provider=gemini" in joined
+    assert f"model={TEXT_MODEL}" in joined
+    assert "duration_ms=" in joined
+    assert "total_tokens=" in joined
+    assert secret_prompt not in joined
+    assert "test-gemini-key" not in joined
 
 
 @patch("services.llm_router.genai")
@@ -155,6 +211,7 @@ def test_generate_gemini_json(mock_genai):
     mock_model = MagicMock()
     mock_resp = MagicMock()
     mock_resp.text = '{"answer": "JSON result"}'
+    mock_resp.candidates = []
     mock_model.generate_content.return_value = mock_resp
     mock_genai.GenerativeModel.return_value = mock_model
 
@@ -164,60 +221,18 @@ def test_generate_gemini_json(mock_genai):
     assert res == '{"answer": "JSON result"}'
     mock_genai.GenerativeModel.assert_called_once_with(
         ANY,
-        generation_config={"temperature": 0.5, "response_mime_type": "application/json", "max_output_tokens": 100}
+        generation_config={"temperature": 0.5, "response_mime_type": "application/json", "max_output_tokens": 100},
     )
-
-
-@patch.object(LLMRouter, "_get_groq_client")
-def test_generate_groq_json(mock_get_client):
-    mock_client = MagicMock()
-    mock_completion = MagicMock()
-    mock_choice = MagicMock()
-    mock_choice.message.content = '{"questions": []}'
-    mock_completion.choices = [mock_choice]
-    mock_client.chat.completions.create.return_value = mock_completion
-    mock_get_client.return_value = mock_client
-
-    router = LLMRouter()
-    res = router._generate_groq("Prompt text", response_json=True, temperature=0.4, max_tokens=500, timeout=10)
-
-    assert res == '{"questions": []}'
-    mock_client.chat.completions.create.assert_called_once()
-    kwargs = mock_client.chat.completions.create.call_args[1]
-    assert kwargs["response_format"] == {"type": "json_object"}
-    assert kwargs["temperature"] == 0.4
-    assert kwargs["max_tokens"] == 500
-
-
-@patch.object(LLMRouter, "_get_cerebras_client")
-def test_generate_cerebras_json(mock_get_client):
-    mock_client = MagicMock()
-    mock_completion = MagicMock()
-    mock_choice = MagicMock()
-    mock_choice.message.content = '{"cards": []}'
-    mock_completion.choices = [mock_choice]
-    mock_client.chat.completions.create.return_value = mock_completion
-    mock_get_client.return_value = mock_client
-
-    router = LLMRouter()
-    res = router._generate_cerebras("Prompt text", response_json=True, temperature=0.4, max_tokens=500, timeout=10, model=CEREBRAS_PRIMARY_MODEL)
-
-    assert res == '{"cards": []}'
-    mock_client.chat.completions.create.assert_called_once()
-    kwargs = mock_client.chat.completions.create.call_args[1]
-    assert kwargs["model"] == CEREBRAS_PRIMARY_MODEL
-    assert kwargs["response_format"] == {"type": "json_object"}
 
 
 @patch.object(LLMRouter, "_generate_gemini")
 @patch.object(LLMRouter, "_generate_groq")
 def test_fallback_float_timeout_preservation(mock_groq, mock_gemini):
-    mock_gemini.side_effect = Exception("429 Rate limit")
+    mock_gemini.side_effect = _StatusError(429)
     mock_groq.return_value = "Groq Float Timeout Answer"
 
     router = LLMRouter()
-    # start_time=100.0 (deadline=115.0), primary_timeout=100.0 (10.0s), fallback_timeout=114.2 (0.8s)
-    with patch("time.perf_counter", side_effect=[100.0, 100.0, 114.2]):
+    with patch("time.perf_counter", side_effect=[100.0, 100.0, 100.0, 114.2, 114.2, 114.3]):
         res = router.generate(task="qa", prompt="Test float budget")
 
     assert res["provider"] == "groq"

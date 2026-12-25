@@ -152,3 +152,65 @@ def test_safe_error_messages_no_internal_leaks():
     assert r3.status_code == 500
     assert "http://" not in r3.get_json()["error"]
     assert "boom" not in r3.get_json()["error"]
+
+
+def test_partial_quiz_flashcards_and_summary_and_per_request_isolation():
+    ds_ok = MagicMock()
+    ds_ok.get_context.return_value = "Python is a programming language."
+
+    quiz_router = MagicMock()
+    quiz_router.generate.side_effect = [
+        {"text": '{"questions": [{"type": "true_false", "question": "Q1?", "correct_answer": "true"}]}'},
+        TimeoutError("deadline reached"),
+        # Second independent request on same singleton generator succeeds without partial
+        {"text": '{"questions": [{"type": "true_false", "question": "Q2?", "correct_answer": "true"}]}'},
+    ]
+
+    fc_router = MagicMock()
+    fc_router.generate.side_effect = [
+        {"text": '{"flashcards": [{"front": "F1", "back": "B1"}]}'},
+        TimeoutError("deadline reached"),
+        # Second independent request on same singleton generator succeeds without partial
+        {"text": '{"flashcards": [{"front": "F2", "back": "B2"}, {"front": "F3", "back": "B3"}, {"front": "F4", "back": "B4"}]}'},
+    ]
+
+    sum_router = MagicMock()
+    sum_router.generate.side_effect = [
+        {"text": "First section summary."},
+        TimeoutError("deadline reached"),
+    ]
+
+    app = _make_app(ds_ok, quiz_router)
+    app.extensions["flashcard_generator"] = FlashcardGenerator(ds_ok, router=fc_router)
+    app.extensions["text_summarizer"] = TextSummarizer(router=sum_router)
+    client = app.test_client()
+
+    r_quiz = client.post("/api/document/generate-quiz", json={"doc_id": "d1", "num_questions": 5})
+    assert r_quiz.status_code == 200
+    q_data = r_quiz.get_json()
+    assert q_data["partial"] is True
+    assert "Partial quiz" in q_data["partialNote"]
+    assert len(q_data["quiz"]["questions"]) == 1
+
+    r_quiz_full = client.post("/api/document/generate-quiz", json={"doc_id": "d1", "num_questions": 1})
+    assert r_quiz_full.status_code == 200
+    assert "partial" not in r_quiz_full.get_json()
+
+    r_fc = client.post("/api/document/generate-flashcards", json={"doc_id": "d1", "num_cards": 10})
+    assert r_fc.status_code == 200
+    fc_data = r_fc.get_json()
+    assert fc_data["partial"] is True
+    assert "Partial flashcards" in fc_data["partialNote"]
+    assert len(fc_data["flashcards"]) == 1
+
+    r_fc_full = client.post("/api/document/generate-flashcards", json={"doc_id": "d1", "num_cards": 3})
+    assert r_fc_full.status_code == 200
+    assert "partial" not in r_fc_full.get_json()
+
+    long_selection = ("Paragraph one. " * 120) + "\n\n" + ("Paragraph two. " * 120)
+    r_sum = client.post("/api/summarize", json={"selectionText": long_selection})
+    assert r_sum.status_code == 200
+    s_data = r_sum.get_json()
+    assert s_data["partial"] is True
+    assert "Partial summary" in s_data["partialNote"]
+    assert "First section summary." in s_data["summary"]

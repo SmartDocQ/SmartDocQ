@@ -1,123 +1,249 @@
-"""Task-aware LLM router with multi-provider + internal Cerebras model fallback execution.
+"""Task-aware LLM router with multi-provider fallback execution (Gemini & Groq).
 
 Responsible for:
-- Multi-provider task policy routing (Gemini vs Groq vs Cerebras)
-- Internal Cerebras model fallback (llama-3.3-70b -> llama3.1-8b)
-- Total latency budget enforcement
-- Error classification into internal categories (rate_limit, server_error, timeout, network_error, auth_error, invalid_request)
-- Retryable error fallback
-- Provider-specific JSON output handling
-- Response normalization preserving actual provider and model used
+- Multi-provider task policy routing (Gemini vs Groq)
+- Per-task and shared request latency budget enforcement
+- Exception-type and HTTP status-code error classification
+- Provider cooldowns on rate limits, missing models, and auth errors
+- Safe observability logging (provider, model, duration, token usage)
 """
 
+import asyncio
 import logging
 import time
 from typing import Any, Dict, Optional, Tuple
 
-from cerebras.cloud.sdk import Cerebras
 import groq
+from google.api_core import exceptions as google_exceptions
 
-from config import (
-    CEREBRAS_API_KEY,
-    CEREBRAS_FALLBACK_MODEL,
-    CEREBRAS_MODELS,
-    CEREBRAS_PRIMARY_MODEL,
-    GEMINI_API_KEY,
-    GROQ_API_KEY,
-    GROQ_MODEL,
-    LLM_FALLBACK_TIMEOUT,
-    LLM_PRIMARY_TIMEOUT,
-    LLM_TOTAL_TIMEOUT,
-    TEXT_MODEL,
-)
+import config
 from services.gemini_client import genai
 
 logger = logging.getLogger(__name__)
 
 # Policy mapping:
-# task -> (primary_provider, fallback_provider_1, fallback_provider_2)
+# task -> (primary_provider, fallback_provider)
 ROUTING_POLICY: Dict[str, Tuple[str, ...]] = {
-    "qa": ("gemini", "groq", "cerebras"),
-    "general_qa": ("groq", "gemini", "cerebras"),
-    "summarization": ("gemini", "groq", "cerebras"),
-    "quiz": ("groq", "gemini", "cerebras"),
-    "flashcards": ("groq", "gemini", "cerebras"),
-    "conversation": ("groq", "gemini", "cerebras"),
+    "qa": ("gemini", "groq"),
+    "general_qa": ("groq", "gemini"),
+    "summarization": ("gemini", "groq"),
+    "quiz": ("groq", "gemini"),
+    "flashcards": ("groq", "gemini"),
+    "conversation": ("groq", "gemini"),
 }
 
-# Error Categories:
-# Retryable / Fallback: "rate_limit", "server_error", "timeout", "network_error"
-# Non-retryable: "auth_error", "invalid_request", "unknown"
-RETRYABLE_CATEGORIES = {"rate_limit", "server_error", "timeout", "network_error"}
+BATCH_TASKS = {"quiz", "flashcards", "summarization"}
+
+# Fallback-eligible categories
+RETRYABLE_CATEGORIES = {
+    "empty_response",
+    "truncated_response",
+    "model_not_found",
+    "auth_error",
+    "rate_limit",
+    "timeout",
+    "network_error",
+    "server_error",
+}
+
+LONG_COOLDOWN_CATEGORIES = {"auth_error", "model_not_found"}
+
+
+class EmptyResponseError(RuntimeError):
+    """Raised when a provider returns an empty completion."""
+
+
+class TruncatedResponseError(RuntimeError):
+    """Raised when a JSON-mode completion is cut off by token limits."""
+
+
+def _extract_status_code(err: Exception) -> Optional[int]:
+    for attr in ("status_code", "code"):
+        val = getattr(err, attr, None)
+        if isinstance(val, int):
+            return val
+    resp = getattr(err, "response", None)
+    if resp is not None:
+        status = getattr(resp, "status_code", None)
+        if isinstance(status, int):
+            return status
+    return None
 
 
 def _classify_error(err: Exception) -> str:
-    """Classify SDK exceptions into normalized internal error categories."""
+    """Classify SDK exceptions by exception type and HTTP status code (never message text)."""
     if err is None:
         return "unknown"
 
-    err_type = type(err).__name__
-    err_str = str(err).lower()
+    if isinstance(err, EmptyResponseError):
+        return "empty_response"
+    if isinstance(err, TruncatedResponseError):
+        return "truncated_response"
 
-    # Timeouts
-    if "timeout" in err_type.lower() or "deadlineexceeded" in err_str or "timed out" in err_str:
+    # Typed timeout exceptions
+    if isinstance(
+        err,
+        (
+            TimeoutError,
+            asyncio.TimeoutError,
+            groq.APITimeoutError,
+            google_exceptions.DeadlineExceeded,
+        ),
+    ):
         return "timeout"
 
-    # Rate limits / Resource exhausted
-    if (
-        "ratelimit" in err_type.lower()
-        or "429" in err_str
-        or "resource_exhausted" in err_str
-        or "too many requests" in err_str
+    # Typed rate-limit exceptions
+    if isinstance(
+        err,
+        (
+            groq.RateLimitError,
+            google_exceptions.ResourceExhausted,
+            google_exceptions.TooManyRequests,
+        ),
     ):
         return "rate_limit"
 
-    # Auth errors
-    if (
-        "authentication" in err_type.lower()
-        or "api_key" in err_str
-        or "401" in err_str
-        or "403" in err_str
-        or "unauthorized" in err_str
-        or "permission" in err_str
+    # Typed auth exceptions
+    if isinstance(
+        err,
+        (
+            groq.AuthenticationError,
+            groq.PermissionDeniedError,
+            google_exceptions.Unauthenticated,
+            google_exceptions.PermissionDenied,
+        ),
     ):
         return "auth_error"
 
-    # Invalid request / parameters
-    if (
-        "badrequest" in err_type.lower()
-        or "invalidargument" in err_str
-        or "400" in err_str
-        or "422" in err_str
-        or "invalid_request" in err_str
+    # Typed missing-model / not-found exceptions
+    if isinstance(
+        err,
+        (
+            groq.NotFoundError,
+            google_exceptions.NotFound,
+        ),
+    ):
+        return "model_not_found"
+
+    # Typed bad-request exceptions
+    if isinstance(
+        err,
+        (
+            groq.BadRequestError,
+            groq.UnprocessableEntityError,
+            google_exceptions.InvalidArgument,
+        ),
     ):
         return "invalid_request"
 
-    # Server errors
-    if "500" in err_str or "502" in err_str or "503" in err_str or "504" in err_str or "service unavailable" in err_str:
+    # Typed server errors
+    if isinstance(
+        err,
+        (
+            groq.InternalServerError,
+            google_exceptions.InternalServerError,
+            google_exceptions.ServiceUnavailable,
+        ),
+    ):
         return "server_error"
 
-    # Connection / Network
-    if "connection" in err_type.lower() or "network" in err_str or "connection error" in err_str:
+    # Typed connection / network errors
+    if isinstance(
+        err,
+        (
+            groq.APIConnectionError,
+            ConnectionError,
+        ),
+    ):
         return "network_error"
 
+    # Fallback to HTTP status_code attribute on generic API errors
+    status = _extract_status_code(err)
+    if status is not None:
+        if status in (401, 402, 403):
+            return "auth_error"
+        if status == 404:
+            return "model_not_found"
+        if status == 429:
+            return "rate_limit"
+        if status in (408, 504):
+            return "timeout"
+        if status in (400, 422):
+            return "invalid_request"
+        if status >= 500:
+            return "server_error"
+
     return "unknown"
+
+
+def _is_gpt_oss_model(model: str) -> bool:
+    return "gpt-oss" in (model or "").lower()
+
+
+def _gpt_oss_max_tokens(max_tokens: Optional[int]) -> int:
+    if max_tokens is None:
+        return 2048
+    return max(int(max_tokens), 2048)
+
+
+def _extract_openai_usage(completion: Any) -> Dict[str, Optional[int]]:
+    usage = getattr(completion, "usage", None)
+    if not usage:
+        return {}
+    return {
+        "prompt_tokens": getattr(usage, "prompt_tokens", None),
+        "completion_tokens": getattr(usage, "completion_tokens", None),
+        "total_tokens": getattr(usage, "total_tokens", None),
+    }
+
+
+def _extract_gemini_usage(resp: Any) -> Dict[str, Optional[int]]:
+    meta = getattr(resp, "usage_metadata", None)
+    if not meta:
+        return {}
+    return {
+        "prompt_tokens": getattr(meta, "prompt_token_count", None),
+        "completion_tokens": getattr(meta, "candidates_token_count", None),
+        "total_tokens": getattr(meta, "total_token_count", None),
+    }
 
 
 class LLMRouter:
     def __init__(self):
         self._groq_client = None
-        self._cerebras_client = None
+        self._cooldowns: Dict[str, float] = {}
+        self._last_usage: Dict[str, Optional[int]] = {}
+
+    def _has_api_key(self, provider: str) -> bool:
+        if provider == "gemini":
+            return bool((getattr(config, "GEMINI_API_KEY", "") or "").strip())
+        if provider == "groq":
+            return bool((getattr(config, "GROQ_API_KEY", "") or "").strip())
+        return False
+
+    def _is_cooling(self, provider: str) -> bool:
+        until = self._cooldowns.get(provider)
+        if until is None:
+            return False
+        if time.monotonic() < until:
+            return True
+        self._cooldowns.pop(provider, None)
+        return False
+
+    def _set_cooldown(self, provider: str, category: str) -> None:
+        if category == "rate_limit":
+            sec = float(getattr(config, "LLM_RATE_LIMIT_COOLDOWN_SEC", 30))
+        elif category in LONG_COOLDOWN_CATEGORIES:
+            sec = float(getattr(config, "LLM_PERM_ERROR_COOLDOWN_SEC", 300))
+        else:
+            return
+        if sec > 0:
+            self._cooldowns[provider] = time.monotonic() + sec
 
     def _get_groq_client(self) -> groq.Groq:
         if self._groq_client is None:
-            self._groq_client = groq.Groq(api_key=GROQ_API_KEY)
+            self._groq_client = groq.Groq(api_key=config.GROQ_API_KEY, max_retries=0)
         return self._groq_client
-
-    def _get_cerebras_client(self) -> Cerebras:
-        if self._cerebras_client is None:
-            self._cerebras_client = Cerebras(api_key=CEREBRAS_API_KEY)
-        return self._cerebras_client
 
     def _generate_gemini(
         self,
@@ -133,11 +259,20 @@ class LLMRouter:
         if max_tokens:
             gen_config["max_output_tokens"] = max_tokens
 
-        model = genai.GenerativeModel(TEXT_MODEL, generation_config=gen_config if gen_config else None)
+        model = genai.GenerativeModel(config.TEXT_MODEL, generation_config=gen_config if gen_config else None)
         resp = model.generate_content(prompt, request_options={"timeout": float(timeout)})
-        if resp and resp.text:
-            return resp.text.strip()
-        raise RuntimeError("Empty response from Gemini")
+        self._last_usage = _extract_gemini_usage(resp)
+
+        if response_json and resp and getattr(resp, "candidates", None):
+            finish_reason = getattr(resp.candidates[0], "finish_reason", None)
+            finish_name = getattr(finish_reason, "name", str(finish_reason)).upper()
+            if finish_name in ("MAX_TOKENS", "2"):
+                raise TruncatedResponseError("Gemini JSON response truncated at max_output_tokens")
+
+        text = getattr(resp, "text", None) if resp else None
+        if text and text.strip():
+            return text.strip()
+        raise EmptyResponseError("Empty response from Gemini")
 
     def _generate_groq(
         self,
@@ -148,119 +283,36 @@ class LLMRouter:
         timeout: float,
     ) -> str:
         client = self._get_groq_client()
+        model_name = config.GROQ_MODEL
         kwargs: Dict[str, Any] = {
-            "model": GROQ_MODEL,
+            "model": model_name,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": temperature,
             "timeout": float(timeout),
         }
         if response_json:
             kwargs["response_format"] = {"type": "json_object"}
-        if max_tokens:
+        if _is_gpt_oss_model(model_name):
+            kwargs["reasoning_effort"] = "low"
+            kwargs["max_tokens"] = _gpt_oss_max_tokens(max_tokens)
+        elif max_tokens:
             kwargs["max_tokens"] = max_tokens
 
         chat_completion = client.chat.completions.create(**kwargs)
-        if (
-            chat_completion
-            and chat_completion.choices
-            and chat_completion.choices[0].message
-            and chat_completion.choices[0].message.content
-        ):
-            return chat_completion.choices[0].message.content.strip()
-        raise RuntimeError("Empty response from Groq")
+        self._last_usage = _extract_openai_usage(chat_completion)
 
-    def _generate_cerebras(
-        self,
-        prompt: str,
-        response_json: bool,
-        temperature: float,
-        max_tokens: Optional[int],
-        timeout: float,
-        model: str,
-    ) -> str:
-        client = self._get_cerebras_client()
-        kwargs: Dict[str, Any] = {
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": temperature,
-            "timeout": float(timeout),
-        }
-        if response_json:
-            kwargs["response_format"] = {"type": "json_object"}
-        if max_tokens:
-            kwargs["max_tokens"] = max_tokens
+        choice = (
+            chat_completion.choices[0]
+            if chat_completion and getattr(chat_completion, "choices", None)
+            else None
+        )
+        if response_json and choice and getattr(choice, "finish_reason", None) == "length":
+            raise TruncatedResponseError("Groq JSON response truncated at max_tokens")
 
-        chat_completion = client.chat.completions.create(**kwargs)
-        if (
-            chat_completion
-            and chat_completion.choices
-            and chat_completion.choices[0].message
-            and chat_completion.choices[0].message.content
-        ):
-            return chat_completion.choices[0].message.content.strip()
-        raise RuntimeError(f"Empty response from Cerebras model '{model}'")
-
-    def _generate_cerebras_with_fallback(
-        self,
-        prompt: str,
-        response_json: bool,
-        temperature: float,
-        max_tokens: Optional[int],
-        deadline: float,
-    ) -> dict:
-        """Internal model fallback for Cerebras: llama-3.3-70b -> llama3.1-8b."""
-        last_err = None
-        model_fallback_reason = None
-
-        for idx, model in enumerate(CEREBRAS_MODELS):
-            remaining = deadline - time.perf_counter()
-            if remaining <= 0:
-                raise TimeoutError("Total LLM latency budget exhausted during Cerebras model execution.")
-
-            # IMPORTANT:
-            # This timeout is bounded by the SAME global deadline
-            # owned by LLMRouter.generate().
-            # It is NOT a new 15-second budget.
-            model_timeout = min(
-                float(LLM_FALLBACK_TIMEOUT if idx > 0 else LLM_PRIMARY_TIMEOUT),
-                max(0.0, remaining),
-            )
-            if model_timeout <= 0:
-                raise TimeoutError("Total LLM latency budget exhausted before Cerebras model attempt.")
-
-            try:
-                text = self._generate_cerebras(
-                    prompt=prompt,
-                    response_json=response_json,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    timeout=model_timeout,
-                    model=model,
-                )
-                return {
-                    "text": text,
-                    "model": model,
-                    "model_fallback_used": (idx > 0),
-                    "model_fallback_reason": model_fallback_reason,
-                }
-            except Exception as err:
-                category = _classify_error(err)
-                last_err = err
-                logger.warning(
-                    f"[LLMRouter] Cerebras model '{model}' failed (attempt {idx + 1}/{len(CEREBRAS_MODELS)}). "
-                    f"Category: '{category}', Error: {err}"
-                )
-
-                if category not in RETRYABLE_CATEGORIES:
-                    raise err
-
-                model_fallback_reason = f"cerebras_model_{category}"
-                if idx == len(CEREBRAS_MODELS) - 1:
-                    raise err
-
-        if last_err:
-            raise last_err
-        raise RuntimeError("Cerebras generation failed on all models.")
+        content = getattr(getattr(choice, "message", None), "content", None) if choice else None
+        if content and content.strip():
+            return content.strip()
+        raise EmptyResponseError("Empty response from Groq")
 
     def _call_provider(
         self,
@@ -270,24 +322,20 @@ class LLMRouter:
         temperature: float,
         max_tokens: Optional[int],
         timeout: float,
-        deadline: float,
     ) -> dict:
+        self._last_usage = {}
         if provider == "gemini":
             text = self._generate_gemini(prompt, response_json, temperature, max_tokens, timeout)
-            return {"text": text, "model": TEXT_MODEL, "model_fallback_used": False, "model_fallback_reason": None}
-        elif provider == "groq":
+            return {"text": text, "model": config.TEXT_MODEL}
+        if provider == "groq":
             text = self._generate_groq(prompt, response_json, temperature, max_tokens, timeout)
-            return {"text": text, "model": GROQ_MODEL, "model_fallback_used": False, "model_fallback_reason": None}
-        elif provider == "cerebras":
-            return self._generate_cerebras_with_fallback(
-                prompt=prompt,
-                response_json=response_json,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                deadline=deadline,
-            )
-        else:
-            raise ValueError(f"Unknown provider: {provider}")
+            return {"text": text, "model": config.GROQ_MODEL}
+        raise ValueError(f"Unknown provider: {provider}")
+
+    def _budget_for_task(self, task: str) -> float:
+        if task in BATCH_TASKS:
+            return float(getattr(config, "LLM_BATCH_TOTAL_TIMEOUT", 25))
+        return float(getattr(config, "LLM_TOTAL_TIMEOUT", 15))
 
     def generate(
         self,
@@ -296,30 +344,34 @@ class LLMRouter:
         response_json: bool = False,
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
+        deadline: Optional[float] = None,
     ) -> dict:
-        """Route generation request through primary and fallback providers within total latency budget."""
+        """Route generation request through available providers within total latency budget."""
         if task not in ROUTING_POLICY:
             raise ValueError(f"Unknown task: '{task}'. Supported tasks: {list(ROUTING_POLICY.keys())}")
 
         providers = ROUTING_POLICY[task]
         start_time = time.perf_counter()
-        deadline = start_time + float(LLM_TOTAL_TIMEOUT)
+        if deadline is None:
+            deadline = start_time + self._budget_for_task(task)
+
+        eligible = [p for p in providers if self._has_api_key(p) and not self._is_cooling(p)]
+        if not eligible:
+            raise RuntimeError("No LLM providers are currently available (missing API keys or in cooldown).")
 
         last_provider_err = None
         provider_fallback_reason = None
 
-        for idx, provider in enumerate(providers):
+        for attempt_idx, provider in enumerate(eligible):
             remaining = deadline - time.perf_counter()
             if remaining <= 0:
-                logger.error(
-                    f"[LLMRouter] Latency budget exhausted ({time.perf_counter() - start_time:.2f}s elapsed >= {LLM_TOTAL_TIMEOUT}s budget)."
-                )
+                logger.error("[LLMRouter] Latency budget exhausted for task='%s'.", task)
                 if last_provider_err:
                     raise last_provider_err
                 raise TimeoutError(f"[LLMRouter] Latency budget exhausted before calling provider '{provider}'.")
 
             attempt_timeout = min(
-                float(LLM_PRIMARY_TIMEOUT if idx == 0 else LLM_FALLBACK_TIMEOUT),
+                float(config.LLM_PRIMARY_TIMEOUT if attempt_idx == 0 else config.LLM_FALLBACK_TIMEOUT),
                 max(0.0, remaining),
             )
             if attempt_timeout <= 0:
@@ -327,6 +379,7 @@ class LLMRouter:
                     raise last_provider_err
                 raise TimeoutError(f"[LLMRouter] Latency budget exhausted before calling provider '{provider}'.")
 
+            call_start = time.perf_counter()
             try:
                 result = self._call_provider(
                     provider=provider,
@@ -335,18 +388,22 @@ class LLMRouter:
                     temperature=temperature,
                     max_tokens=max_tokens,
                     timeout=attempt_timeout,
-                    deadline=deadline,
+                )
+                duration_ms = round((time.perf_counter() - call_start) * 1000, 1)
+                usage = self._last_usage or {}
+                logger.info(
+                    "[LLMRouter] task=%s provider=%s model=%s duration_ms=%.1f prompt_tokens=%s completion_tokens=%s total_tokens=%s",
+                    task,
+                    provider,
+                    result["model"],
+                    duration_ms,
+                    usage.get("prompt_tokens"),
+                    usage.get("completion_tokens"),
+                    usage.get("total_tokens"),
                 )
 
-                # Determine fallback_used and fallback_reason
-                fallback_used = (idx > 0) or result.get("model_fallback_used", False)
-
-                if result.get("model_fallback_used"):
-                    fallback_reason = result.get("model_fallback_reason")
-                elif idx > 0:
-                    fallback_reason = provider_fallback_reason
-                else:
-                    fallback_reason = None
+                fallback_used = attempt_idx > 0
+                fallback_reason = provider_fallback_reason if fallback_used else None
 
                 return {
                     "text": result["text"],
@@ -358,16 +415,22 @@ class LLMRouter:
             except Exception as err:
                 category = _classify_error(err)
                 last_provider_err = err
-                logger.warning(
-                    f"[LLMRouter] Provider '{provider}' failed for task '{task}'. "
-                    f"Category: '{category}', Error: {err}"
+                self._set_cooldown(provider, category)
+
+                log_fn = logger.error if category in LONG_COOLDOWN_CATEGORIES else logger.warning
+                log_fn(
+                    "[LLMRouter] Provider '%s' failed for task='%s'. Category='%s', ErrorType=%s",
+                    provider,
+                    task,
+                    category,
+                    type(err).__name__,
                 )
 
                 if category not in RETRYABLE_CATEGORIES:
                     raise err
 
                 provider_fallback_reason = category
-                if idx == len(providers) - 1:
+                if attempt_idx == len(eligible) - 1:
                     raise err
 
         if last_provider_err:

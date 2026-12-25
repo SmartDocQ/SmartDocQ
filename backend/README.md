@@ -11,14 +11,11 @@ This service provides document extraction, token-aware chunking, hybrid vector/l
 - `NODE_BASE_URL` — Base URL of the Node.js API for document downloads, metadata access, and callbacks (default: `http://localhost:5000`).
 - `GEMINI_API_KEY` — Google Generative AI API key.
 - `GROQ_API_KEY` — Groq API key.
-- `CEREBRAS_API_KEY` — Cerebras API key.
 
 ### Models
-- `TEXT_MODEL` — Gemini text generation model (default: `models/gemini-2.5-flash`).
+- `TEXT_MODEL` — Gemini text generation model (default: `models/gemini-3.5-flash-lite`).
 - `EMBED_MODEL` — Gemini embedding model (default: `models/gemini-embedding-2`).
-- `GROQ_MODEL` — Groq primary model identifier (configured constant: `openai/gpt-oss-120b`).
-- `CEREBRAS_PRIMARY_MODEL` — Cerebras primary model identifier (configured constant: `llama-3.3-70b`).
-- `CEREBRAS_FALLBACK_MODEL` — Cerebras fallback model identifier (configured constant: `llama3.1-8b`).
+- `GROQ_MODEL` — Groq model identifier (default: `openai/gpt-oss-120b`).
 - `RERANKER_MODEL` — Experimental cross-encoder reranker model (default: `BAAI/bge-reranker-base`).
 
 ### Network & Request Limits
@@ -27,10 +24,13 @@ This service provides document extraction, token-aware chunking, hybrid vector/l
 - `MAX_UPLOAD_SIZE_MB` — Maximum document upload size limit in MB (default: `15`).
 - `NODE_FETCH_TIMEOUT` — Timeout for HTTP requests to Node.js backend in seconds (default: `45`).
 
-### LLM Timeouts
+### LLM Timeouts & Cooldowns
 - `LLM_PRIMARY_TIMEOUT` — Timeout per primary provider attempt in seconds (default: `10`).
 - `LLM_FALLBACK_TIMEOUT` — Timeout per fallback provider attempt in seconds (default: `10`).
-- `LLM_TOTAL_TIMEOUT` — Shared global wall-clock deadline across all LLM attempts in seconds (default: `15`).
+- `LLM_TOTAL_TIMEOUT` — Shared global wall-clock deadline for standard tasks (`qa`, `general_qa`, `conversation`) in seconds (default: `15`).
+- `LLM_BATCH_TOTAL_TIMEOUT` — Shared global wall-clock deadline for batch tasks (`quiz`, `flashcards`, `summarization`) in seconds (default: `25`).
+- `LLM_RATE_LIMIT_COOLDOWN_SEC` — Cooldown duration in seconds after a `429` rate-limit response (default: `30`).
+- `LLM_PERM_ERROR_COOLDOWN_SEC` — Cooldown duration in seconds after `auth_error` or `model_not_found` (default: `300`).
 
 ### Retrieval & Indexing
 - `INDEX_BATCH_SIZE` — Batch size for Chroma chunk upserts (default: `64`).
@@ -83,7 +83,6 @@ The service runs on port `5001` by default.
 - **rank-bm25**: Lexical BM25 indexing and querying with version-isolated caching.
 - **ChromaDB**: Vector storage for document embeddings and metadata.
 - **groq**: Groq Cloud Python SDK.
-- **cerebras-cloud-sdk**: Cerebras Cloud Python SDK.
 - **google-generativeai**: Google Gemini SDK.
 
 ---
@@ -110,38 +109,33 @@ Feature services do not call provider SDKs directly. They request generation thr
 ```mermaid
 graph TD
     Feature[Feature Request] --> Router[LLM Router]
-    Router --> Gemini[Primary Provider: Gemini 2.5 Flash]
+    Router --> Gemini[Primary Provider: Gemini 3.5 Flash Lite]
     Gemini -- Timeout / Error --> Groq[Fallback Provider: Groq / GPT-OSS 120B]
-    Groq -- Timeout / Error --> Cerebras[Resilience Provider: Cerebras Llama 3.3]
-    Cerebras -- Primary Failure --> CerebrasFallback[Cerebras Fallback Model]
 ```
 
 ### Task Routing Policy
 
 | Task | Provider Fallback Chain |
 | :--- | :--- |
-| `qa` | Gemini 2.5 Flash → Groq GPT-OSS 120B → Cerebras Llama 3.3 |
-| `general_qa` | Groq GPT-OSS 120B → Gemini 2.5 Flash → Cerebras Llama 3.3 |
-| `summarization` | Gemini 2.5 Flash → Groq GPT-OSS 120B → Cerebras Llama 3.3 |
-| `quiz` | Groq GPT-OSS 120B → Gemini 2.5 Flash → Cerebras Llama 3.3 |
-| `flashcards` | Groq GPT-OSS 120B → Gemini 2.5 Flash → Cerebras Llama 3.3 |
-| `conversation` | Groq GPT-OSS 120B → Gemini 2.5 Flash → Cerebras Llama 3.3 |
+| `qa` | Gemini 3.5 Flash Lite → Groq GPT-OSS 120B |
+| `general_qa` | Groq GPT-OSS 120B → Gemini 3.5 Flash Lite |
+| `summarization` | Gemini 3.5 Flash Lite → Groq GPT-OSS 120B |
+| `quiz` | Groq GPT-OSS 120B → Gemini 3.5 Flash Lite |
+| `flashcards` | Groq GPT-OSS 120B → Gemini 3.5 Flash Lite |
+| `conversation` | Groq GPT-OSS 120B → Gemini 3.5 Flash Lite |
 
 The router manages:
 - Task-specific provider ordering.
-- Retryable error classification (429 Rate Limit, 5xx Server Error, network timeouts).
-- Provider fallback (e.g., Gemini → Groq → Cerebras).
-- Cerebras model-level fallback (primary model → fallback model).
+- Error classification by exception type and HTTP status code (`rate_limit`, `server_error`, `timeout`, `network_error`, `auth_error`, `model_not_found`, `empty_response`, `truncated_response`).
+- Provider fallback (Gemini ↔ Groq).
 - Normalized generation responses with fallback observability metadata.
 
-### LLM Latency Budget
+### LLM Latency Budget & Resilience
 
-The router uses a shared 15-second wall-clock deadline:
-- **Primary attempt**: up to 10 seconds
-- **Fallback attempt**: up to 10 seconds
-- **Total routing budget**: 15 seconds
-
-Fallback attempts receive only the remaining time within the global deadline.
+- **Shared Request Deadlines**: Standard tasks (`qa`, `general_qa`, `conversation`) use `LLM_TOTAL_TIMEOUT` (`15s`), while batch tasks (`quiz`, `flashcards`, `summarization`) share `LLM_BATCH_TOTAL_TIMEOUT` (`25s`) across all calls in a request.
+- **Per-Attempt Caps**: Primary and fallback attempts are capped by `LLM_PRIMARY_TIMEOUT` (`10s`) and `LLM_FALLBACK_TIMEOUT` (`10s`), or the remaining deadline, whichever is smaller.
+- **Provider Cooldowns**: Rate limits (`429`) place a provider in cooldown for `30s`; permanent config errors (`auth_error`, `model_not_found`) trigger a `300s` cooldown. Providers in cooldown or missing API keys are skipped without counting as attempts.
+- **Partial Results & Consent Gating**: Quiz and flashcard generators return `partial` and `partialNote` with completed items if the shared deadline expires mid-generation. All context-reading features (`quiz`, `flashcards`, `summarize`, `tutor`) enforce the durable Node `/_meta` consent gate (`403` / `503`), read only the active `index_version` sorted numerically by chunk order, wrap text in `<CONTEXT>` tags, and return safe fixed error messages to clients.
 
 ---
 

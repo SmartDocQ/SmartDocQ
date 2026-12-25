@@ -1,13 +1,14 @@
 from flask import Blueprint, request, jsonify, current_app
 import re as _re
-import time as _time
 import json
 import logging
+import time
 from services.document_service import (
     ConsentRequiredError,
     DocumentNotFoundError,
     MetadataUnavailableError,
 )
+from config import LLM_BATCH_TOTAL_TIMEOUT
 from services.llm_router import router as default_router
 from services.llm_service import sanitize_context
 
@@ -105,18 +106,22 @@ class QuizGenerator:
         context: str,
         to_generate: int,
         existing_questions: list[str],
+        deadline: float | None = None,
     ) -> list:
         user_instruction = self._build_user_instruction(
             difficulty, qtypes, context, to_generate, existing_questions
         )
         prompt = f"{system_instruction}\n\n{user_instruction}"
-        res = self.router.generate(
+        kwargs = dict(
             task="quiz",
             prompt=prompt,
             response_json=True,
             temperature=0.4,
             max_tokens=1536,
         )
+        if deadline is not None:
+            kwargs["deadline"] = deadline
+        res = self.router.generate(**kwargs)
         raw = (res.get("text", "") or "").strip()
         data = self._parse_json_safely(raw)
 
@@ -216,7 +221,8 @@ class QuizGenerator:
         num_questions: int = 10,
         difficulty: str = "medium",
         question_types: list[str] | str | None = None,
-    ) -> list:
+        return_meta: bool = False,
+    ) -> list | tuple[list, dict]:
         doc_id = (doc_id or "").strip()
         if not doc_id:
             raise ValueError("doc_id is required")
@@ -245,18 +251,45 @@ class QuizGenerator:
         seen_questions = set()
         attempts = 3
         remaining = num_questions
+        partial = False
+        partial_note = None
+        deadline = time.perf_counter() + float(LLM_BATCH_TOTAL_TIMEOUT)
 
         while remaining > 0 and attempts > 0:
+            if time.perf_counter() >= deadline:
+                if qs:
+                    partial = True
+                    partial_note = "Partial quiz: time limit reached before all questions were generated."
+                    break
+                raise TimeoutError("Quiz generation timed out.")
             attempts -= 1
             existing_questions = [q["question"] for q in qs]
-            batch = self._generate_batch(
-                system_instruction,
-                difficulty,
-                qtypes,
-                context,
-                min(remaining, 10),
-                existing_questions,
-            )
+            try:
+                try:
+                    batch = self._generate_batch(
+                        system_instruction,
+                        difficulty,
+                        qtypes,
+                        context,
+                        min(remaining, 10),
+                        existing_questions,
+                        deadline=deadline,
+                    )
+                except TypeError:
+                    batch = self._generate_batch(
+                        system_instruction,
+                        difficulty,
+                        qtypes,
+                        context,
+                        min(remaining, 10),
+                        existing_questions,
+                    )
+            except TimeoutError:
+                if qs:
+                    partial = True
+                    partial_note = "Partial quiz: time limit reached before all questions were generated."
+                    break
+                raise
             if not batch:
                 break
 
@@ -278,6 +311,8 @@ class QuizGenerator:
         if not qs:
             raise RuntimeError("No valid questions could be constructed from the model output.")
 
+        if return_meta:
+            return qs, {"partial": partial, "partialNote": partial_note}
         return qs
 
 quiz_bp = Blueprint("quiz", __name__)
@@ -308,13 +343,21 @@ def generate_quiz():
     qtypes = body.get("question_types")
 
     try:
-        questions = quiz_generator.generate(
+        questions, meta = quiz_generator.generate(
             doc_id=doc_id,
             num_questions=num_questions,
             difficulty=difficulty,
             question_types=qtypes,
+            return_meta=True,
         )
-        return jsonify({"success": True, "quiz": {"questions": questions}})
+        quiz_payload = {"questions": questions}
+        resp_body = {"success": True, "quiz": quiz_payload}
+        if meta.get("partial"):
+            quiz_payload["partial"] = True
+            quiz_payload["partialNote"] = meta.get("partialNote")
+            resp_body["partial"] = True
+            resp_body["partialNote"] = meta.get("partialNote")
+        return jsonify(resp_body)
 
     except ConsentRequiredError:
         return jsonify({"success": False, "error": "Consent is needed before this document can be used."}), 403

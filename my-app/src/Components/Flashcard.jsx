@@ -23,6 +23,7 @@ const Flashcard = ({ docId, onClose }) => {
   const [showSettings, setShowSettings] = useState(true);
   const [studyMode, setStudyMode] = useState(false);
   const [masteredCards, setMasteredCards] = useState(new Set());
+  const [partialNote, setPartialNote] = useState(null);
 
   // Body scroll lock and allow ESC/backdrop click to close
   useEffect(() => {
@@ -42,6 +43,7 @@ const Flashcard = ({ docId, onClose }) => {
   const generateFlashcards = async () => {
     setIsLoading(true);
     setShowSettings(false);
+    setPartialNote(null);
     try {
       const response = await apiFetch("/api/document/generate-flashcards", {
         method: "POST",
@@ -54,6 +56,11 @@ const Flashcard = ({ docId, onClose }) => {
       const data = await response.json();
       if (response.ok && data.success) {
         setFlashcards(data.flashcards);
+        setPartialNote(
+          data.partial
+            ? (data.partialNote || "Partial flashcards: time limit reached before all cards were generated.")
+            : null
+        );
         setCurrentIndex(0);
         setIsFlipped(false);
         setStudyMode(true);
@@ -156,6 +163,12 @@ const Flashcard = ({ docId, onClose }) => {
           <span>Card {currentIndex + 1} of {flashcards.length}</span>
           <span>Mastered: {masteredCards.size} / {flashcards.length}</span>
         </div>
+
+        {partialNote && (
+          <div className="flashcard-partial-note" role="status">
+            {partialNote}
+          </div>
+        )}
 
         <div className="flashcard-study">
           <div className={`flashcard ${isFlipped ? "flipped" : ""}`} onClick={handleFlip}>

@@ -40,11 +40,11 @@ SmartDocQ implements a defense-in-depth security model across its presentation l
 
 ### 6. Sensitive Data Detection & Privacy
 - **Automatic PII Detection**: Pre-processing scanners check document content for sensitive personal data including emails, phone numbers, Aadhaar numbers, PAN identifiers, credit card numbers (Luhn validated), and SSN formats.
-- **User Consent Workflow**: Identifies sensitive items and requires explicit user consent before document indexing or sending context to external LLM APIs.
+- **User Consent Workflow**: Identifies sensitive items and requires explicit MongoDB-persisted user consent before indexing or using document text in chat, quiz, flashcard, or tutor features (`403` when consent is required, `503` if metadata is unavailable).
 
 ### 7. Prompt Injection & Context Sanitization
 - **Prompt Injection Defenses**: User questions are checked against injection and jailbreak heuristics before invoking retrieval or LLM endpoints.
-- **Context Sanitization**: Retrieved document content is treated as untrusted input and sanitized before LLM processing (`sanitize_context`).
+- **Context Sanitization & Isolation**: Retrieved document content is treated as untrusted input, sanitized (`sanitize_context`), and wrapped in `<CONTEXT>` tags with instructions to ignore embedded directives. Production error responses return fixed safe messages without leaking internal exceptions or URLs.
 
 ### 8. Indexing & Data Integrity
 - **Versioned Indexing**: Vector and BM25 chunks include metadata hashes (`file_hash`, `pipeline_version`, `chunking_version`).
@@ -73,6 +73,6 @@ The test suite covers:
 ## Recommended Deployment Hardening
 
 1. **Network Isolation**: Deploy the Flask AI service on a private virtual network or bind to `127.0.0.1` so that only the Node.js backend can communicate with it.
-2. **Secret Management**: Never hardcode or commit `SERVICE_TOKEN`, `JWT_SECRET`, or API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`). Inject them via environment variables or secret managers.
+2. **Secret Management**: Never hardcode or commit `SERVICE_TOKEN`, `JWT_SECRET`, or API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`). Inject them via environment variables or secret managers.
 3. **HTTPS / TLS Enforcement**: Terminate TLS at a reverse proxy (e.g., Nginx, Cloudflare, Vercel) and enforce HTTPS to secure `httpOnly` auth cookies and CSRF headers.
 4. **Disable Debug Mode in Production**: Ensure `FLASK_DEBUG=false` in production environments to prevent sensitive stack trace leakage.

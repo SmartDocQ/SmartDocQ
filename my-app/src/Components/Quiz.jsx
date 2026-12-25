@@ -26,6 +26,7 @@ const Quiz = ({ docId, onClose }) => {
   const [score, setScore] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [showExplanation, setShowExplanation] = useState(false);
+  const [partialNote, setPartialNote] = useState(null);
 
   // Settings
   const [numQuestions, setNumQuestions] = useState(10);
@@ -35,6 +36,7 @@ const Quiz = ({ docId, onClose }) => {
   const generateQuiz = async () => {
     setIsLoading(true);
     setShowSettings(false);
+    setPartialNote(null);
     try {
       const response = await apiFetch("/api/document/generate-quiz", {
         method: "POST",
@@ -49,6 +51,11 @@ const Quiz = ({ docId, onClose }) => {
       const data = await response.json();
       if (response.ok && data.success) {
         setQuizData(data.quiz);
+        setPartialNote(
+          (data.partial || data.quiz?.partial)
+            ? (data.partialNote || data.quiz?.partialNote || "Partial quiz: time limit reached before all questions were generated.")
+            : null
+        );
         setCurrentQuestion(0);
         setUserAnswers({});
         setShowResults(false);
@@ -114,6 +121,7 @@ const Quiz = ({ docId, onClose }) => {
     setScore(0);
     setSelectedAnswer(null);
     setShowExplanation(false);
+    setPartialNote(null);
     setShowSettings(true);
   };
 
@@ -223,6 +231,11 @@ const Quiz = ({ docId, onClose }) => {
           <div className="progress-bar">
             <div className="progress-fill" style={{ width: `${((currentQuestion + 1) / quizData.questions.length) * 100}%` }}></div>
           </div>
+          {partialNote && (
+            <div className="quiz-partial-note" role="status">
+              {partialNote}
+            </div>
+          )}
         </div>
 
         <div className="quiz-content">

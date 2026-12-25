@@ -245,9 +245,9 @@ def extract_headings_from_text(text: str, limit: int = 6) -> list:
 
 
 def suggest_topics_for_doc(doc_id: str) -> list:
-    st = consent_state.get(doc_id) or {}
-
-    if st.get("sensitive") and not st.get("confirmed"):
+    try:
+        check_document_consent(doc_id, fetch_doc_meta_from_node)
+    except (ConsentRequiredError, MetadataUnavailableError):
         return GENERIC_TOPICS[:6]
 
     try:

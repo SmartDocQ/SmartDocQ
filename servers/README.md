@@ -103,7 +103,7 @@ flowchart TD
     -->|"Server-to-Server Request\n(x-service-token)\n(x-user-id)"| Flask["Flask AI Service"]
 ```
 
-The browser never communicates directly with the Flask AI service. Node authenticates users, validates document ownership, enforces request limits, and securely proxies requests to Flask using a shared `SERVICE_TOKEN`. The gateway also coordinates document index lifecycle state, including background indexing, version activation, and recovery from interrupted indexing operations.
+The browser never communicates directly with the Flask AI service. Node authenticates users, validates document ownership, enforces request limits, and securely proxies requests to Flask using a shared `SERVICE_TOKEN`. The gateway also coordinates document index lifecycle state (including `/api/document/:id/_meta` lookups by `doc_id` or `_id` for Flask consent checks), passes through `partial` / `partialNote` fields from quiz and flashcard responses, and recovers interrupted indexing operations.
 
 The gateway also coordinates incremental spreadsheet editing. Cell updates are validated using optimistic concurrency (`__v`), forwarded to the AI service for incremental index synchronization, and only committed to MongoDB after successful AI processing. This keeps spreadsheet edits, semantic vectors, and keyword indexes synchronized while avoiding full document re-indexing.
 

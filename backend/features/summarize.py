@@ -1,7 +1,10 @@
 from flask import Blueprint, request, jsonify, current_app
 import re
 import logging
-from typing import List, Optional
+import time
+from typing import List
+
+from config import LLM_BATCH_TOTAL_TIMEOUT
 
 from services.llm_service import sanitize_context
 
@@ -124,24 +127,58 @@ class TextSummarizer:
     def __init__(self, router=None):
         self.router = router or default_router
 
-    def summarize(self, selection_text: str, style: str = "concise", bullets: bool = True) -> str:
+    def summarize(
+        self,
+        selection_text: str,
+        style: str = "concise",
+        bullets: bool = True,
+        return_meta: bool = False,
+    ) -> str | tuple[str, dict]:
         cleaned = _clean_selection_text(selection_text)
         if not cleaned:
             raise ValueError("Missing selectionText")
 
         chunks = _chunk_text(cleaned)
+        deadline = time.perf_counter() + float(LLM_BATCH_TOTAL_TIMEOUT)
         if len(chunks) <= 1:
             prompt = _build_prompt(cleaned, style, bullets)
-            res = self.router.generate(task="summarization", prompt=prompt)
-            return (res.get("text", "") or "").strip()
+            res = self.router.generate(task="summarization", prompt=prompt, deadline=deadline)
+            text = (res.get("text", "") or "").strip()
+            if return_meta:
+                return text, {"partial": False, "partialNote": None}
+            return text
 
         partials = []
+        partial = False
+        partial_note = None
+        note_text = "Partial summary: time limit reached; showing completed sections."
         for ch in chunks:
+            if time.perf_counter() >= deadline:
+                if partials:
+                    partial = True
+                    partial_note = note_text
+                    break
+                raise TimeoutError("Summarization timed out.")
             prompt = _build_prompt(ch, style, bullets)
-            res = self.router.generate(task="summarization", prompt=prompt)
-            partials.append((res.get("text", "") or "").strip())
+            try:
+                res = self.router.generate(task="summarization", prompt=prompt, deadline=deadline)
+                text = (res.get("text", "") or "").strip()
+                if text:
+                    partials.append(text)
+            except TimeoutError:
+                if partials:
+                    partial = True
+                    partial_note = note_text
+                    break
+                raise
 
         combined = "\n\n".join(p for p in partials if p)
+        if partial:
+            partial_text = f"[Partial summary — time limit reached. Showing completed sections.]\n\n{combined}".strip()
+            if return_meta:
+                return partial_text, {"partial": True, "partialNote": partial_note}
+            return partial_text
+
         safe_combined = sanitize_context(combined, max_chars=None)
         reduce_prompt = f"""
 You are aggregating multiple partial summaries of a longer selection. Merge them into a single cohesive summary.
@@ -155,8 +192,19 @@ Target length: {'120-180 words' if style=='concise' else '200-300 words' if styl
 
 Final summary:
 """
-        res = self.router.generate(task="summarization", prompt=reduce_prompt)
-        return (res.get("text", "") or "").strip()
+        try:
+            res = self.router.generate(task="summarization", prompt=reduce_prompt, deadline=deadline)
+            final_text = (res.get("text", "") or "").strip()
+            if return_meta:
+                return final_text, {"partial": False, "partialNote": None}
+            return final_text
+        except TimeoutError:
+            if combined:
+                partial_text = f"[Partial summary — time limit reached. Showing completed sections.]\n\n{combined}".strip()
+                if return_meta:
+                    return partial_text, {"partial": True, "partialNote": note_text}
+                return partial_text
+            raise
 
 
 @summarize_bp.route("/api/summarize", methods=["POST", "OPTIONS"])
@@ -188,16 +236,25 @@ def summarize_endpoint():
     bullets = bullets_val
 
     try:
-        summary = summarizer.summarize(selection_text=selection_text, style=style, bullets=bullets)
+        summary, meta = summarizer.summarize(
+            selection_text=selection_text,
+            style=style,
+            bullets=bullets,
+            return_meta=True,
+        )
         if not summary:
             return jsonify({"error": "Failed to summarize"}), 500
         cleaned = _clean_selection_text(selection_text)
-        return jsonify({
+        resp_body = {
             "summary": summary,
             "doc_id": doc_id or None,
             "pages": pages,
             "length": len(cleaned),
-        })
+        }
+        if meta.get("partial"):
+            resp_body["partial"] = True
+            resp_body["partialNote"] = meta.get("partialNote")
+        return jsonify(resp_body)
     except ValueError as e:
         logger.warning("Summarize validation error: %s", e)
         return jsonify({"error": "Missing selectionText"}), 400

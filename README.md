@@ -25,8 +25,8 @@ SmartDocQ combines semantic vector retrieval, BM25 lexical search, and Reciproca
 | :--- | :--- |
 | **AI-Powered Chat** — Hybrid RAG-based question answering using Vector Search + BM25 + RRF Fusion. | **Contextual Document Embeddings** — Prepend document title, hierarchical headings, and page ranges before embedding, improving retrieval quality while preserving the original chunk text for generation. |
 | **Interactive Spreadsheet Editing** — Edit CSV and Excel (XLSX) documents directly in the browser. SmartDocQ incrementally synchronizes affected table and paragraph chunks without rebuilding the entire document index. | **Multi-Format Support** — Upload and process PDF, DOCX, TXT, CSV, and XLSX files. |
-| **Quiz Generation** — Automatic creation of multiple-choice, true/false, and short-answer questions from document content. | **Token-Aware Chunking** — Heading-aware section tracing and token bounds packing with tiktoken. |
-| **Flashcard Creation** — Smart extraction of key concepts and definitions for effective learning and revision. | **Hybrid Retrieval** — Dense vector search + version-isolated BM25 lexical search combined with Reciprocal Rank Fusion (RRF, $k=60$). |
+| **Quiz Generation** — Automatic creation of multiple-choice, true/false, and short-answer questions from active document chunks, with strict option validation and partial-result support on timeouts. | **Token-Aware Chunking** — Heading-aware section tracing and token bounds packing with tiktoken. |
+| **Flashcard Creation** — Smart extraction of key concepts and definitions for effective learning and revision, with partial-result support if the request deadline is reached. | **Hybrid Retrieval** — Dense vector search + version-isolated BM25 lexical search combined with Reciprocal Rank Fusion (RRF, $k=60$). |
 | **Text Summarization** — Concise summaries of document content for quick comprehension. | **Spreadsheet-Aware Indexing** — Cell-level incremental sync updates affected semantic vectors and lexical indexes without full re-indexing. |
 | | **Atomic Shadow Indexing** — Versioned builds with compare-and-swap (CAS) activation and automated rollback. |
 | | **Index-State Bloom Filter** — Process-local Counting Bloom filter for non-authoritative fast negative rejection. |
@@ -38,8 +38,8 @@ SmartDocQ combines semantic vector retrieval, BM25 lexical search, and Reciproca
 - **Server-Side Input Validation**: API inputs are validated before business logic or database access.
 - **Authentication & Rate Limiting**: Authentication and sensitive endpoints use dedicated rate limits and authorization controls.
 - **Internal AI Service Authentication**: Browser clients cannot directly access Flask; protected AI routes require a shared `SERVICE_TOKEN`.
-- **Sensitive-Data Detection & Consent**: Detects sensitive information such as Aadhaar, PAN, credit cards, emails, and phone numbers and requires consent before processing.
-- **Prompt Injection & Context Sanitization**: User questions are checked against injection/jailbreak heuristics, while retrieved document content is treated as untrusted input and sanitized before LLM processing.
+- **Sensitive-Data Detection & Consent**: Detects sensitive information such as Aadhaar, PAN, credit cards, emails, and phone numbers and requires durable MongoDB-backed consent before indexing, chat, quiz, flashcard, or tutor access.
+- **Prompt Injection & Context Sanitization**: User questions are checked against injection/jailbreak heuristics, while retrieved document content is treated as untrusted input, sanitized (`sanitize_context`), and wrapped in `<CONTEXT>` tags before LLM processing.
 - **Document Hashing & Deduplication**: SHA-256 document fingerprints prevent unnecessary duplicate processing.
 
 > [!NOTE]
@@ -98,7 +98,7 @@ graph TD
 
     %% External
     subgraph External_APIs ["External API Layer"]
-        LLM_APIs["Multi-Provider LLM APIs<br/>(Gemini / Groq / Cerebras)"]:::external
+        LLM_APIs["Multi-Provider LLM APIs<br/>(Gemini / Groq)"]:::external
     end
 
     %% Flow/Connections
@@ -219,7 +219,7 @@ SmartDocQ includes separate empirical benchmark suites for retrieval quality, in
 | **Node.js** | Version `20.x` or higher |
 | **Python** | Version `3.9` or higher |
 | **MongoDB** | Local installation or MongoDB Atlas account |
-| **AI Provider API Keys** | Gemini, Groq, and Cerebras API credentials for LLM generation |
+| **AI Provider API Keys** | Gemini and Groq API credentials for LLM generation |
 | **Git** | Version control |
 
 ---
@@ -286,7 +286,6 @@ NODE_BASE_URL=http://localhost:5000
 SERVICE_TOKEN=shared_strong_secret      # must be identical to SERVICE_TOKEN in servers/.env
 GEMINI_API_KEY=your_google_ai_api_key
 GROQ_API_KEY=your_groq_api_key
-CEREBRAS_API_KEY=your_cerebras_api_key
 INDEX_BATCH_SIZE=64
 MAX_UPLOAD_SIZE_MB=15
 

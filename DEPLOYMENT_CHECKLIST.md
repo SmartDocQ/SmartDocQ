@@ -53,8 +53,11 @@ These can be configured through `vercel.json`.
   - NODE_BASE_URL = https://<your-node-api-domain>
   - SERVICE_TOKEN = <same-as-Node>
   - GEMINI_API_KEY = <your-google-generative-ai-key>
-  - TEXT_MODEL = models/gemini-2.5-flash (optional)
-  - EMBED_MODEL = models/text-embedding-004 (optional)
+  - GROQ_API_KEY = <your-groq-api-key>
+  - TEXT_MODEL = models/gemini-3.5-flash-lite (optional)
+  - GROQ_MODEL = openai/gpt-oss-120b (optional)
+  - EMBED_MODEL = models/gemini-embedding-2 (optional)
+  - LLM_BATCH_TOTAL_TIMEOUT = 25 (optional; shared deadline for quiz/flashcards/summary)
   - CHROMA_DB_PATH = /var/data/chroma_db (recommended when using a persistent disk)
 - Network Isolation (Best Practice): For production deployments (e.g. AWS VPC, Render Private Network, Docker internal network), deploy the Flask AI service on a private internal network (VPC / internal container network), accessible only from the Node.js API gateway (or other explicitly authorized internal services). The `SERVICE_TOKEN` acts as defense-in-depth application authentication, but network-level isolation prevents direct Internet access to AI endpoints.
 - After deploy, check: GET https://<your-flask-domain>/healthz → { "status": "ok" }.

@@ -328,3 +328,14 @@
   color: #F1F0EB;
   font-weight: 500;
 }
+
+.flashcard-partial-note {
+  margin: 12px 24px 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(232, 184, 109, 0.12);
+  border: 1px solid rgba(232, 184, 109, 0.32);
+  color: #ecc88a;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}

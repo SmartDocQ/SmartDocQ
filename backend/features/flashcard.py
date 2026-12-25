@@ -2,11 +2,13 @@ from flask import Blueprint, request, jsonify, current_app
 import re as _re
 import json
 import logging
+import time
 from services.document_service import (
     ConsentRequiredError,
     DocumentNotFoundError,
     MetadataUnavailableError,
 )
+from config import LLM_BATCH_TOTAL_TIMEOUT
 from services.llm_router import router as default_router
 from services.llm_service import sanitize_context
 
@@ -116,16 +118,20 @@ class FlashcardGenerator:
         to_generate: int,
         existing_fronts: list[str],
         context: str,
+        deadline: float | None = None,
     ) -> list:
         user_instruction = self._build_user_instruction(to_generate, existing_fronts, context)
         prompt = f"{system_instruction}\n\n{user_instruction}"
-        res = self.router.generate(
+        kwargs = dict(
             task="flashcards",
             prompt=prompt,
             response_json=True,
             temperature=0.4,
             max_tokens=2048,
         )
+        if deadline is not None:
+            kwargs["deadline"] = deadline
+        res = self.router.generate(**kwargs)
         raw = (res.get("text", "") or "").strip()
         data = self._parse_json_safely(raw)
 
@@ -144,7 +150,12 @@ class FlashcardGenerator:
 
         return out
 
-    def generate(self, doc_id: str, num_cards: int = 20) -> list:
+    def generate(
+        self,
+        doc_id: str,
+        num_cards: int = 20,
+        return_meta: bool = False,
+    ) -> list | tuple[list, dict]:
         doc_id = (doc_id or "").strip()
         if not doc_id:
             raise ValueError("doc_id is required")
@@ -168,16 +179,41 @@ class FlashcardGenerator:
         seen_fronts = set()
         attempts = 3
         remaining = num_cards
+        partial = False
+        partial_note = None
+        deadline = time.perf_counter() + float(LLM_BATCH_TOTAL_TIMEOUT)
 
         while remaining > 0 and attempts > 0:
+            if time.perf_counter() >= deadline:
+                if final_cards:
+                    partial = True
+                    partial_note = "Partial flashcards: time limit reached before all cards were generated."
+                    break
+                raise TimeoutError("Flashcard generation timed out.")
             attempts -= 1
             existing_fronts = [c["front"] for c in final_cards]
-            batch = self._generate_batch(
-                system_instruction,
-                min(remaining, 15),
-                existing_fronts,
-                context,
-            )
+            try:
+                try:
+                    batch = self._generate_batch(
+                        system_instruction,
+                        min(remaining, 15),
+                        existing_fronts,
+                        context,
+                        deadline=deadline,
+                    )
+                except TypeError:
+                    batch = self._generate_batch(
+                        system_instruction,
+                        min(remaining, 15),
+                        existing_fronts,
+                        context,
+                    )
+            except TimeoutError:
+                if final_cards:
+                    partial = True
+                    partial_note = "Partial flashcards: time limit reached before all cards were generated."
+                    break
+                raise
             added_this_round = 0
             for c in batch:
                 front_key = c["front"].strip().casefold()
@@ -200,7 +236,10 @@ class FlashcardGenerator:
         if not final_cards:
             raise RuntimeError("Model did not return valid flashcards. Please try again.")
 
-        return final_cards[:num_cards]
+        result_cards = final_cards[:num_cards]
+        if return_meta:
+            return result_cards, {"partial": partial, "partialNote": partial_note}
+        return result_cards
 
 
 flashcard_bp = Blueprint("flashcard", __name__)
@@ -221,11 +260,16 @@ def generate_flashcards():
     num_cards = body.get("num_cards", 20)
 
     try:
-        cards = flashcard_generator.generate(
+        cards, meta = flashcard_generator.generate(
             doc_id=doc_id,
             num_cards=num_cards,
+            return_meta=True,
         )
-        return jsonify({"success": True, "flashcards": cards})
+        resp_body = {"success": True, "flashcards": cards}
+        if meta.get("partial"):
+            resp_body["partial"] = True
+            resp_body["partialNote"] = meta.get("partialNote")
+        return jsonify(resp_body)
 
     except ConsentRequiredError:
         return jsonify({"success": False, "error": "Consent is needed before this document can be used."}), 403

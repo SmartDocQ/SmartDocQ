@@ -11,6 +11,8 @@ React app created with Create React App and configured for deployment on Vercel.
 - **Admin Dashboard**: Comprehensive dashboard for viewing active users, documents, and system performance metrics.
 - **Drag-and-Drop Document Upload**: Smooth uploading with client-side upload boundary validations.
 - **Async Indexing Status & Consent Gate**: Polls document indexing status after upload (and when opening unfinished history items) before opening Preview and Chat, with sensitive-data consent, retry, and 3-minute timeout handling.
+- **Client-Side Word Preview & Markdown Chat**: Renders `.docx` files client-side via `docx-preview` (with `.doc` download fallback) and formats AI replies with `react-markdown` + `remark-gfm`, container-query responsive layout, small-talk fast-path, and general-knowledge fallback controls.
+- **Partial Generation Feedback**: Quiz and Flashcards display a `partialNote` banner when backend generation reaches its shared deadline and returns partial results.
 - **Chat Sharing and PDF Export**: Share read-only snapshots and export public chats directly as PDFs.
 - **Internationalization (i18next)**: Multi-language support out of the box.
 - **Accessible Modal Dialogs**: Integrated with `focus-trap-react` for WCAG accessibility.

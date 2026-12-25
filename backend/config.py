@@ -41,7 +41,6 @@ ALLOWED_ORIGINS = build_allowed_origins(FRONTEND_ORIGINS)
 # ====== API / SERVICE CONFIG ======
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-CEREBRAS_API_KEY = os.environ.get("CEREBRAS_API_KEY", "")
 NODE_BASE_URL = os.environ.get("NODE_BASE_URL", "http://localhost:5000")
 SERVICE_TOKEN = os.environ.get("SERVICE_TOKEN")
 if not SERVICE_TOKEN:
@@ -50,11 +49,8 @@ NODE_FETCH_TIMEOUT = int(os.environ.get("NODE_FETCH_TIMEOUT", "45"))
 CHUNK_UPSERT_URL = os.environ.get("CHUNK_UPSERT_URL", f"{NODE_BASE_URL}/api/search/internal/chunks/upsert")
 
 # ====== MODEL CONFIG ======
-TEXT_MODEL = os.environ.get("TEXT_MODEL", "models/gemini-2.5-flash")
-GROQ_MODEL = "openai/gpt-oss-120b"
-CEREBRAS_PRIMARY_MODEL = "llama-3.3-70b"
-CEREBRAS_FALLBACK_MODEL = "llama3.1-8b"
-CEREBRAS_MODELS = (CEREBRAS_PRIMARY_MODEL, CEREBRAS_FALLBACK_MODEL)
+TEXT_MODEL = os.environ.get("TEXT_MODEL", "models/gemini-3.5-flash-lite")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "models/gemini-embedding-2")
 
 # ====== BLOOM FILTER FEATURE FLAG & CONFIG ======
@@ -66,6 +62,9 @@ INDEX_BLOOM_ERROR_RATE = float(os.environ.get("INDEX_BLOOM_ERROR_RATE", "0.01"))
 LLM_PRIMARY_TIMEOUT = int(os.environ.get("LLM_PRIMARY_TIMEOUT", "10"))
 LLM_FALLBACK_TIMEOUT = int(os.environ.get("LLM_FALLBACK_TIMEOUT", "10"))
 LLM_TOTAL_TIMEOUT = int(os.environ.get("LLM_TOTAL_TIMEOUT", "15"))
+LLM_BATCH_TOTAL_TIMEOUT = int(os.environ.get("LLM_BATCH_TOTAL_TIMEOUT", "25"))
+LLM_RATE_LIMIT_COOLDOWN_SEC = int(os.environ.get("LLM_RATE_LIMIT_COOLDOWN_SEC", "30"))
+LLM_PERM_ERROR_COOLDOWN_SEC = int(os.environ.get("LLM_PERM_ERROR_COOLDOWN_SEC", "300"))
 
 # ====== EMBEDDING LATENCY BUDGET ======
 EMBEDDING_TIMEOUT = int(os.environ.get("EMBEDDING_TIMEOUT", "15"))
