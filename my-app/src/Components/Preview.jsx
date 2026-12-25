@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { renderAsync } from "docx-preview";
 import { useToast } from "./Toast/ToastContext";
 import { apiFetch } from "../config";
@@ -15,6 +16,7 @@ const Preview = ({
   setPreviewWidth,
   setLastPreviewWidth,
   setIsPreviewOpen,
+  onMobileBack = null,
   documentId,
   filename,
   onTextSaved,
@@ -27,7 +29,46 @@ const Preview = ({
   const [fadingOut, setFadingOut] = useState(false);
   const [justShown, setJustShown] = useState(false);
   const [lastEditEnd, setLastEditEnd] = useState(0);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false
+  );
+  const [mobileDownloading, setMobileDownloading] = useState(false);
   const dragStartedInPreview = useRef(false);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(max-width: 768px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    if (mq.addEventListener) {
+      mq.addEventListener("change", update);
+      return () => mq.removeEventListener("change", update);
+    }
+    mq.addListener(update);
+    return () => mq.removeListener(update);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobile || !isOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isMobile, isOpen]);
+
+  const handleMobileDownload = async () => {
+    setMobileDownloading(true);
+    try {
+      await triggerFileDownload(documentId, file, fileUrl, filename || file?.name, showToast);
+    } finally {
+      setMobileDownloading(false);
+    }
+  };
 
   // Handle keyboard shortcut for toggling preview panel
   useEffect(() => {
@@ -199,13 +240,41 @@ const Preview = ({
     setToolbarPos({ left, top });
   }, [selUI.visible, selUI.rect]);
 
-  return (
+  const panelNode = (
     <div
-      className={`preview-section ${isOpen ? "open" : "closed"}`}
+      className={`preview-section ${isOpen ? "open" : "closed"}${isMobile ? " preview-mobile-portal" : ""}`}
       ref={previewRef}
-      style={{ width: isOpen ? `${previewWidth}%` : "60px" }}
+      style={isMobile ? undefined : { width: isOpen ? `${previewWidth}%` : "60px" }}
     >
       <div className="preview-header">
+        <button
+          type="button"
+          className="preview-mobile-back"
+          onClick={() => (onMobileBack ? onMobileBack() : handleToggle())}
+          aria-label="Back to chat"
+          title="Back to chat"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+        <span className="preview-mobile-filename" title={filename || file?.name || "Document"}>
+          {filename || file?.name || "Document"}
+        </span>
+        <button
+          type="button"
+          className="preview-mobile-download"
+          onClick={handleMobileDownload}
+          disabled={mobileDownloading || (!file && !documentId)}
+          aria-label="Download document"
+          title="Download document"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+        </button>
         <h2>Preview</h2>
         <button
           className="preview-toggle"
@@ -280,6 +349,13 @@ const Preview = ({
       )}
     </div>
   );
+
+  if (isMobile) {
+    if (!isOpen) return null;
+    return createPortal(panelNode, document.body);
+  }
+
+  return panelNode;
 };
 
 // --- Inner Components ---
@@ -692,6 +768,8 @@ function DocxPreview({ file, fileUrl, documentId, filename }) {
   const { showToast } = useToast();
   const scrollRef = useRef(null);
   const stageRef = useRef(null);
+  const pinchRef = useRef(null);
+  const lastTapRef = useRef({ time: 0, x: 0, y: 0 });
   const [status, setStatus] = useState("loading");
   const [errorMessage, setErrorMessage] = useState("");
   const [downloading, setDownloading] = useState(false);
@@ -717,8 +795,9 @@ function DocxPreview({ file, fileUrl, documentId, filename }) {
       prev.width === w && prev.height === h ? prev : { width: w, height: h }
     );
 
-    // 20px left + 20px right padding + 4px safety margin for vertical scrollbar
-    const availableWidth = Math.max(180, scrollEl.clientWidth - 44);
+    const isNarrow = typeof window !== "undefined" && window.innerWidth <= 768;
+    const horizontalMargin = isNarrow ? 16 : 44;
+    const availableWidth = Math.max(160, scrollEl.clientWidth - horizontalMargin);
     const nextFit = Math.min(1, Math.floor((availableWidth / w) * 1000) / 1000);
     setFitScale(nextFit);
   };
@@ -728,9 +807,20 @@ function DocxPreview({ file, fileUrl, documentId, filename }) {
     measureAndFit();
     const rafId = requestAnimationFrame(() => measureAndFit());
 
+    const handleOrientation = () => {
+      measureAndFit();
+      setTimeout(measureAndFit, 150);
+    };
+    window.addEventListener("orientationchange", handleOrientation);
+    window.addEventListener("resize", handleOrientation);
+
     const scrollEl = scrollRef.current;
     if (!scrollEl || typeof ResizeObserver === "undefined") {
-      return () => cancelAnimationFrame(rafId);
+      return () => {
+        cancelAnimationFrame(rafId);
+        window.removeEventListener("orientationchange", handleOrientation);
+        window.removeEventListener("resize", handleOrientation);
+      };
     }
 
     const ro = new ResizeObserver(() => {
@@ -739,6 +829,8 @@ function DocxPreview({ file, fileUrl, documentId, filename }) {
     ro.observe(scrollEl);
     return () => {
       cancelAnimationFrame(rafId);
+      window.removeEventListener("orientationchange", handleOrientation);
+      window.removeEventListener("resize", handleOrientation);
       ro.disconnect();
     };
   }, [status]);
@@ -858,6 +950,52 @@ function DocxPreview({ file, fileUrl, documentId, filename }) {
     setCustomScale(null);
   };
 
+  const handleDocTouchStart = (e) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchRef.current = {
+        startDist: Math.hypot(dx, dy) || 1,
+        startScale: activeScale,
+      };
+      return;
+    }
+    if (e.touches.length === 1) {
+      const now = Date.now();
+      const touch = e.touches[0];
+      const prev = lastTapRef.current;
+      const dt = now - prev.time;
+      const dist = Math.hypot(touch.clientX - prev.x, touch.clientY - prev.y);
+      if (dt > 0 && dt < 300 && dist < 30) {
+        lastTapRef.current = { time: 0, x: 0, y: 0 };
+        setCustomScale((cur) => {
+          if (cur !== null && cur > fitScale + 0.005) return null;
+          return Math.min(2.5, Number((fitScale * 1.6).toFixed(2)));
+        });
+      } else {
+        lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
+      }
+    }
+  };
+
+  const handleDocTouchMove = (e) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const next = pinchRef.current.startScale * (dist / pinchRef.current.startDist);
+      const clamped = Math.min(2.5, Math.max(0.25, Number(next.toFixed(2))));
+      setCustomScale(clamped);
+    }
+  };
+
+  const handleDocTouchEnd = (e) => {
+    if (e.touches.length < 2) {
+      pinchRef.current = null;
+    }
+  };
+
   const zoomPercent = Math.round(activeScale * 100);
   const scaledWidth = naturalSize.width ? Math.floor(naturalSize.width * activeScale) : undefined;
   const scaledHeight = naturalSize.height ? Math.ceil(naturalSize.height * activeScale) : undefined;
@@ -950,6 +1088,9 @@ function DocxPreview({ file, fileUrl, documentId, filename }) {
         className={`docx-preview-scroll${isZoomedBeyondFit ? " docx-zoomed" : ""}${
           status === "ready" ? "" : " docx-preview-hidden"
         }`}
+        onTouchStart={handleDocTouchStart}
+        onTouchMove={handleDocTouchMove}
+        onTouchEnd={handleDocTouchEnd}
       >
         <div
           className="docx-zoom-sizer"
@@ -970,6 +1111,43 @@ function DocxPreview({ file, fileUrl, documentId, filename }) {
           />
         </div>
       </div>
+
+      {status === "ready" && (
+        <div className="docx-floating-zoom" role="toolbar" aria-label="Document zoom controls">
+          <button
+            type="button"
+            className="docx-tool-btn"
+            onClick={handleZoomOut}
+            title="Zoom out"
+            aria-label="Zoom out"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="docx-tool-btn docx-zoom-pct-btn"
+            onClick={handleZoomFit}
+            title="Fit to width"
+            aria-label={`Zoom ${zoomPercent} percent, tap to fit width`}
+          >
+            {zoomPercent}%
+          </button>
+          <button
+            type="button"
+            className="docx-tool-btn"
+            onClick={handleZoomIn}
+            title="Zoom in"
+            aria-label="Zoom in"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -718,20 +718,134 @@
   opacity: 0.9;
 }
 
+.preview-mobile-back,
+.preview-mobile-filename,
+.preview-mobile-download,
+.docx-floating-zoom {
+  display: none;
+}
+
 @media (max-width: 768px) {
+  .preview-section.closed {
+    display: none;
+  }
+
+  .preview-section.open,
+  .preview-mobile-portal {
+    position: fixed;
+    inset: 0;
+    width: 100vw !important;
+    height: 100dvh;
+    min-height: 100dvh;
+    z-index: 4000;
+    background: #0d0e11;
+    border-right: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .preview-header {
-    padding: 16px;
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 8px 0 4px;
+    justify-content: flex-start;
+    gap: 6px;
+    background: #141619;
+    border-bottom: 1px solid rgba(241, 240, 235, 0.1);
+    flex-shrink: 0;
   }
-  
-  .preview-section h2 {
-    font-size: 1.1rem;
+
+  .preview-header h2,
+  .preview-toggle {
+    display: none;
   }
-  
+
+  .preview-mobile-back,
+  .preview-mobile-download {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: #F1F0EB;
+    cursor: pointer;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .preview-mobile-download:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .preview-mobile-filename {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 600;
+    color: #F1F0EB;
+  }
+
   .preview-content {
-    padding: 12px;
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
-  
+
+  .docx-toolbar {
+    display: none;
+  }
+
+  .docx-preview-scroll {
+    padding: 8px 8px 76px;
+    max-height: none;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
+  }
+
+  .docx-floating-zoom {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    z-index: 4010;
+    background: rgba(20, 22, 25, 0.92);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 4px 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  .docx-floating-zoom .docx-tool-btn {
+    min-width: 36px;
+    height: 36px;
+  }
+
+  .pdf-frame-wrapper {
+    border: none;
+  }
+
+  .text-preview {
+    margin: 8px;
+  }
+
   .txt-preview {
-    padding: 16px;
+    padding: 14px;
+    overscroll-behavior: contain;
   }
 }

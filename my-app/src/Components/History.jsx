@@ -65,7 +65,9 @@ const History = ({
   isOpen,
   activeId,
   onToggle,
+  onNewUpload = null,
   onSelect,
+  onPreview = null,
   onRemove,
   onRename,
   onPinToggle,
@@ -82,7 +84,11 @@ const History = ({
   const [itemToDelete, setItemToDelete] = useState(null);
   const [actionLock, setActionLock] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [drawerDragX, setDrawerDragX] = useState(null);
+  const [mobileMenu, setMobileMenu] = useState(null);
   const dropdownRef = useRef(null);
+  const mobileMenuRef = useRef(null);
+  const touchStartRef = useRef(null);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -93,6 +99,84 @@ const History = ({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen || window.innerWidth > 768) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setDrawerDragX(null);
+      return;
+    }
+    const handleEdgeTouchStart = (e) => {
+      if (window.innerWidth > 768 || actionLock || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      if (touch.clientX <= 28) {
+        touchStartRef.current = { x: touch.clientX, y: touch.clientY, edge: true };
+      }
+    };
+    const handleEdgeTouchEnd = (e) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || !start.edge || e.changedTouches.length !== 1) return;
+      const touch = e.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (dx > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        onToggle();
+      }
+    };
+    window.addEventListener("touchstart", handleEdgeTouchStart, { passive: true });
+    window.addEventListener("touchend", handleEdgeTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener("touchstart", handleEdgeTouchStart);
+      window.removeEventListener("touchend", handleEdgeTouchEnd);
+    };
+  }, [isOpen, actionLock, onToggle]);
+
+  const handleDrawerTouchStart = useCallback((e) => {
+    if (!isOpen || window.innerWidth > 768 || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, locked: false };
+  }, [isOpen]);
+
+  const handleDrawerTouchMove = useCallback((e) => {
+    const start = touchStartRef.current;
+    if (!isOpen || !start || start.edge || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (!start.locked) {
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+        touchStartRef.current = null;
+        return;
+      }
+      if (dx < -8 && Math.abs(dx) > Math.abs(dy)) {
+        start.locked = true;
+      }
+    }
+    if (start.locked) {
+      setDrawerDragX(Math.min(0, dx));
+    }
+  }, [isOpen]);
+
+  const handleDrawerTouchEnd = useCallback(() => {
+    const dragX = drawerDragX;
+    touchStartRef.current = null;
+    setDrawerDragX(null);
+    if (dragX !== null && dragX < -60 && !actionLock) {
+      onToggle();
+    }
+  }, [drawerDragX, actionLock, onToggle]);
 
   const getFileIcon = useCallback((fileName) => {
     return (
@@ -255,6 +339,51 @@ const History = ({
     setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
   }, [sortOrder]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      setMobileMenu(null);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!mobileMenu) return;
+    const handleOutside = (e) => {
+      if (mobileMenuRef.current && mobileMenuRef.current.contains(e.target)) return;
+      if (e.target.closest && e.target.closest(".mobile-more-btn")) return;
+      setMobileMenu(null);
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setMobileMenu(null);
+    };
+    const handleBack = () => setMobileMenu(null);
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside, { passive: true });
+    document.addEventListener("keydown", handleKey);
+    window.addEventListener("popstate", handleBack);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("popstate", handleBack);
+    };
+  }, [mobileMenu]);
+
+  const handleOpenMobileMenu = useCallback((item, e) => {
+    e.stopPropagation();
+    if (actionLock || editingId !== null) return;
+    const rect = e.currentTarget?.getBoundingClientRect();
+    if (!rect) return;
+    const menuHeight = 160;
+    const openUpward = window.innerHeight - rect.bottom < menuHeight + 12;
+    const right = Math.max(8, window.innerWidth - rect.right);
+    const top = openUpward ? undefined : Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 8);
+    const bottom = openUpward ? Math.max(8, window.innerHeight - rect.top + 6) : undefined;
+    setMobileMenu((prev) => {
+      if (prev && prev.item.id === item.id) return null;
+      return { item, right, openUpward, top, bottom };
+    });
+  }, [actionLock, editingId]);
+
   const handlePinClick = useCallback((item, e) => {
     e.stopPropagation();
     if (actionLock) return;
@@ -267,10 +396,19 @@ const History = ({
         <div
           className="history-mobile-backdrop"
           onClick={onToggle}
+          onTouchStart={handleDrawerTouchStart}
+          onTouchMove={handleDrawerTouchMove}
+          onTouchEnd={handleDrawerTouchEnd}
           aria-hidden="true"
         />
       )}
-      <div className={`history-section ${isOpen ? "open" : "closed"}`}>
+      <div
+        className={`history-section ${isOpen ? "open" : "closed"}${drawerDragX !== null ? " dragging" : ""}`}
+        style={isOpen && drawerDragX !== null ? { transform: `translateX(${drawerDragX}px)` } : undefined}
+        onTouchStart={handleDrawerTouchStart}
+        onTouchMove={handleDrawerTouchMove}
+        onTouchEnd={handleDrawerTouchEnd}
+      >
         <div className="history-header">
           <h2>Documents</h2>
           <button
@@ -287,7 +425,10 @@ const History = ({
         </div>
 
         {isOpen && (
-          <div className="history-list-wrapper">
+          <div
+            className="history-list-wrapper"
+            onScroll={() => { if (mobileMenu) setMobileMenu(null); }}
+          >
             <div className="history-controls">
               <div className="search-container">
                 <div className="search-icon">
@@ -455,6 +596,25 @@ const History = ({
                                 {formatFileType(item.type, item.name)} · {formatBytes(item.size)}
                               </div>
                               <div className="item-actions" onClick={(e) => e.stopPropagation()}>
+                                {onPreview && (
+                                  <button
+                                    type="button"
+                                    className="history-preview"
+                                    title="Preview document"
+                                    aria-label={`Preview ${item.name}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!actionLock && editingId === null) onPreview(item);
+                                    }}
+                                    disabled={actionLock || editingId !== null}
+                                  >
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                      <circle cx="12" cy="12" r="3" />
+                                    </svg>
+                                  </button>
+                                )}
+
                                 {/* Pin/Unpin Button */}
                                 <button
                                   className={`pin-button ${item.pinned ? 'pinned' : ''}`}
@@ -500,6 +660,39 @@ const History = ({
                           </>
                         )}
                       </div>
+
+                      {editingId !== item.id && (
+                        <div className="mobile-row-actions" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className={`mobile-pin-btn ${item.pinned ? 'pinned' : ''}`}
+                            title={item.pinned ? "Remove bookmark" : "Bookmark document"}
+                            aria-label={item.pinned ? "Remove bookmark" : "Bookmark document"}
+                            onClick={(e) => handlePinClick(item, e)}
+                            disabled={actionLock || editingId !== null}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill={item.pinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="mobile-more-btn"
+                            title="More actions"
+                            aria-label={`More actions for ${item.name}`}
+                            aria-expanded={mobileMenu?.item?.id === item.id}
+                            aria-haspopup="menu"
+                            onClick={(e) => handleOpenMobileMenu(item, e)}
+                            disabled={actionLock || editingId !== null}
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <circle cx="5" cy="12" r="2" />
+                              <circle cx="12" cy="12" r="2" />
+                              <circle cx="19" cy="12" r="2" />
+                            </svg>
+                          </button>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -507,7 +700,89 @@ const History = ({
             )}
           </div>
         )}
+        {isOpen && onNewUpload && (
+          <div className="history-new-upload-wrap">
+            <button
+              type="button"
+              className="history-new-upload-btn"
+              onClick={onNewUpload}
+              disabled={actionLock}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>New document</span>
+            </button>
+          </div>
+        )}
       </div>
+
+      {mobileMenu && (
+        <div
+          ref={mobileMenuRef}
+          className={`mobile-row-menu ${mobileMenu.openUpward ? "open-upward" : ""}`}
+          role="menu"
+          style={{
+            right: `${mobileMenu.right}px`,
+            ...(mobileMenu.top !== undefined ? { top: `${mobileMenu.top}px` } : {}),
+            ...(mobileMenu.bottom !== undefined ? { bottom: `${mobileMenu.bottom}px` } : {}),
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {onPreview && (
+            <button
+              type="button"
+              role="menuitem"
+              className="mobile-row-menu-item"
+              onClick={() => {
+                const target = mobileMenu.item;
+                setMobileMenu(null);
+                onPreview(target);
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span>Preview</span>
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-row-menu-item"
+            onClick={(e) => {
+              const target = mobileMenu.item;
+              setMobileMenu(null);
+              handleEditClick(target, e);
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+              <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
+            <span>Rename</span>
+          </button>
+          <div className="mobile-row-menu-divider" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-row-menu-item danger"
+            onClick={(e) => {
+              const target = mobileMenu.item;
+              setMobileMenu(null);
+              handleDeleteClick(target, e);
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>Delete</span>
+          </button>
+        </div>
+      )}
 
       {showDeleteConfirm && itemToDelete && (
         <div className="delete-confirm-overlay">

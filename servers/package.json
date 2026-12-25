@@ -42,7 +42,6 @@
     "pino-http": "^11.0.0",
     "prom-client": "^15.1.3",
     "sib-api-v3-sdk": "^8.5.0",
-    "smartdoc": "file:..",
     "streamifier": "^0.1.1",
     "zod": "^3.25.76"
   },

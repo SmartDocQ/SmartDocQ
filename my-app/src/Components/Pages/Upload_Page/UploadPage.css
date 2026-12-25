@@ -266,14 +266,100 @@
 .right-section.full-width { width: calc(100% - 50px); }
 .three-cols-container { display: flex; flex: 1; gap: 0; min-width: 0; min-height: 0; overflow: hidden; }
 
+.mobile-upload-formats,
+.mobile-upload-privacy {
+  display: none;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
-  .upload-container-dark { flex-direction: column; }
-  .upload-container-dark.three-cols { height: auto; max-height: none; }
-  .right-section { width: 100% !important; }
+  .upload-container-dark {
+    flex-direction: column;
+    border-top: none !important;
+  }
+  .upload-container-dark.two-cols {
+    height: calc(100dvh - 80px);
+    min-height: calc(100dvh - 80px);
+    overflow: hidden;
+  }
+  .upload-container-dark.three-cols {
+    height: calc(100dvh - 80px);
+    max-height: calc(100dvh - 80px);
+    overflow: hidden;
+  }
+  .right-section {
+    width: 100% !important;
+    border-top: none !important;
+  }
+  .upload-container-dark.three-cols .right-section {
+    flex: 1;
+    min-height: 0;
+  }
+  .upload-container-dark.two-cols .right-section {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .three-cols-container { flex-direction: column; }
-  .upload-section { padding: 24px 16px; }
-  .upload-title { font-size: 1.85rem; }
+  .upload-section {
+    padding: 16px 20px 32px;
+    max-width: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .upload-title {
+    font-size: 1.85rem;
+    margin-bottom: 24px;
+  }
+  .upload-box {
+    width: 100%;
+    border: none;
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .upload-icon-container,
+  .upload-prompt,
+  .upload-warning,
+  .upload-badges-row,
+  .max-size-hint,
+  .upload-features-grid {
+    display: none;
+  }
+  .file-input-wrapper-premium {
+    width: 100%;
+    margin: 0;
+  }
+  .choose-files-btn {
+    width: 100%;
+    min-height: 52px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    box-sizing: border-box;
+  }
+  .mobile-upload-formats {
+    display: block;
+    margin: 16px 0 6px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #B8B8B2;
+  }
+  .mobile-upload-privacy {
+    display: block;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: rgba(241, 240, 235, 0.56);
+  }
 }
 /* Simplified file info display */
 .file-info-simple {

@@ -31,14 +31,14 @@ if (!googleClientId) {
   console.warn("Google Client ID is not configured. Please define REACT_APP_GOOGLE_CLIENT_ID in your environment variables.");
 }
 
-function PageLayout({ children }) {
+function PageLayout({ children, showFooter = true }) {
   return (
     <div className="page-layout">
       <Navbar />
       <main className="page-layout-content">
         {children}
       </main>
-      <Footer />
+      {showFooter && <Footer />}
     </div>
   );
 }
@@ -71,7 +71,7 @@ function Main() {
         <Route path="/privacy"     element={<PageLayout><PrivacyPolicy /></PageLayout>} />
         <Route path="/terms"       element={<PageLayout><TermsOfService /></PageLayout>} />
         <Route path="/share/:shareId" element={<PageLayout><ShareChat /></PageLayout>} />
-        <Route path="/upload"      element={<RequireAuth><PageLayout><Upload /></PageLayout></RequireAuth>} />
+        <Route path="/upload"      element={<RequireAuth><PageLayout showFooter={false}><Upload /></PageLayout></RequireAuth>} />
         <Route path="/admin"       element={<AdminRoute />} />
         <Route
           path="*"

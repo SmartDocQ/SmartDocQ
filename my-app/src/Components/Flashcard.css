@@ -235,11 +235,112 @@
 }
 
 
-@media (max-width: 640px) {
-  .flashcard { height: 240px; }
-  .flashcard-content { font-size: 16px; }
-  .flashcard-container { width: 95vw; }
-  .flashcard-settings, .flashcard-study { padding: 16px; }
+@media (max-width: 768px) {
+  .flashcard-overlay {
+    padding: 12px;
+  }
+
+  .flashcard-container {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 14px;
+  }
+
+  .flashcard-header {
+    padding: 14px 16px;
+  }
+
+  .flashcard-settings,
+  .flashcard-study {
+    padding: 18px 16px;
+  }
+
+  .flashcard-settings .setting-group {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .flashcard-settings .generate-btn {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .close-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .flashcard-study {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .flashcard {
+    height: min(340px, 50dvh);
+    min-height: 240px;
+  }
+
+  .flashcard .flashcard-front,
+  .flashcard .flashcard-back {
+    padding: 16px;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .card-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    font-size: 16px;
+    line-height: 1.55;
+    padding-right: 4px;
+  }
+
+  .flip-hint {
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+
+  .flashcard-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "mastered mastered"
+      "prev next";
+    gap: 10px;
+  }
+
+  .flashcard-controls .mastered-checkbox {
+    grid-area: mastered;
+    justify-self: center;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .flashcard-controls .mastered-checkbox input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #7F9C93;
+  }
+
+  .flashcard-controls .fc-left {
+    grid-area: prev;
+    justify-self: stretch;
+    width: 100%;
+    min-height: 46px;
+    white-space: nowrap;
+  }
+
+  .flashcard-controls .fc-right {
+    grid-area: next;
+    justify-self: stretch;
+    width: 100%;
+    min-height: 46px;
+    white-space: nowrap;
+  }
 }
 
 /* Custom Dropdown Styling */

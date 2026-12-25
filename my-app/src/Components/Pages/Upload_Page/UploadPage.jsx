@@ -100,6 +100,18 @@ const UploadPage = () => {
     });
   }, []);
 
+  const handleNewUpload = useCallback(() => {
+    setCurrentDoc(null);
+    setUploaded(false);
+    setIsPreviewOpen(false);
+    setChat([]);
+    clearSelectedFiles();
+    setPendingDoc(null);
+    if (window.innerWidth <= 768) {
+      setIsHistoryOpen(false);
+    }
+  }, [setIsPreviewOpen, setChat, clearSelectedFiles, setIsHistoryOpen]);
+
   const {
     history,
     fetchHistory,
@@ -107,6 +119,7 @@ const UploadPage = () => {
     renameHistoryItem,
     handlePinToggle,
     selectHistoryItem,
+    previewHistoryItem,
   } = useUploadHistory(showToast, {
     setCurrentDoc,
     setUploaded,
@@ -119,6 +132,14 @@ const UploadPage = () => {
   selectHistoryItemRef.current = selectHistoryItem;
 
   const hasActiveDocument = !!currentDoc;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.body.classList.toggle("mobile-chat-active", hasActiveDocument);
+    return () => {
+      document.body.classList.remove("mobile-chat-active");
+    };
+  }, [hasActiveDocument]);
 
   const pendingDocId = pendingDoc?.documentId || null;
   const pendingStatus = pendingDoc?.status || null;
@@ -443,7 +464,15 @@ const UploadPage = () => {
         isOpen={isHistoryOpen}
         activeId={resolveDocId(currentDoc)}
         onToggle={() => setIsHistoryOpen(!isHistoryOpen)}
-        onSelect={selectHistoryItem}
+        onNewUpload={hasActiveDocument ? handleNewUpload : null}
+        onSelect={(item) => {
+          if (window.innerWidth <= 768) setIsHistoryOpen(false);
+          selectHistoryItem(item);
+        }}
+        onPreview={(item) => {
+          setIsHistoryOpen(false);
+          previewHistoryItem(item);
+        }}
         onRemove={(id) => removeHistoryItem(id, currentDoc)}
         onRename={renameHistoryItem}
         onPinToggle={handlePinToggle}
@@ -595,6 +624,13 @@ const UploadPage = () => {
                       <span className="choose-files-text">CHOOSE FILES</span>
                     </label>
                   </div>
+
+                  <p className="mobile-upload-formats">
+                    PDF, DOCX, TXT, CSV, XLSX · up to {MAX_UPLOAD_SIZE_MB}MB
+                  </p>
+                  <p className="mobile-upload-privacy">
+                    Files are checked for sensitive data.
+                  </p>
                   
                   <p className="max-size-hint">MAXIMUM FILE SIZE: {MAX_UPLOAD_SIZE_MB}MB</p>
                 </>
@@ -722,6 +758,13 @@ const UploadPage = () => {
               setPreviewWidth={setPreviewWidth}
               setLastPreviewWidth={setLastPreviewWidth}
               setIsPreviewOpen={setIsPreviewOpen}
+              onMobileBack={() => {
+                if (currentDoc?.processingStatus && currentDoc.processingStatus !== "done") {
+                  selectHistoryItem(currentDoc);
+                } else {
+                  setIsPreviewOpen(false);
+                }
+              }}
               documentId={resolveDocId(currentDoc)}
               filename={currentDoc?.name}
               onTextSaved={fetchHistory}
@@ -738,6 +781,7 @@ const UploadPage = () => {
               isTyping={isTyping}
               documentId={resolveDocId(currentDoc)}
               documentName={currentDoc?.name}
+              onOpenHistory={() => setIsHistoryOpen(true)}
             />
           </div>
         )}

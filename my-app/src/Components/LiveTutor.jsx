@@ -88,6 +88,9 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef(null);
   const advanceTimerRef = useRef(null);
+  const voiceEnabledRef = useRef(voiceEnabled);
+  const stepStartAtRef = useRef(0);
+  const speechCancelledRef = useRef(false);
   const SpeechRecognition = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
   const loadLesson = useCallback(async (nextQuestion = "") => {
@@ -126,16 +129,19 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
     [currentStep, stepIndex]
   );
 
-  useEffect(() => {
-    if (!playing || !currentStep || loading) return undefined;
-    if (!voiceEnabled || !("speechSynthesis" in window)) {
-      const timer = window.setTimeout(() => {
-        if (stepIndex < lesson.steps.length - 1) setStepIndex((value) => value + 1);
-        else setPlaying(false);
-      }, Math.max(3200, currentStep.narration.length * 48));
-      return () => window.clearTimeout(timer);
+  const advanceFromStep = useCallback(() => {
+    if (!lesson?.steps?.length) return;
+    if (stepIndex < lesson.steps.length - 1) {
+      setStepIndex((value) => value + 1);
+    } else {
+      setPlaying(false);
     }
-    const utterance = new SpeechSynthesisUtterance(currentStep.narration);
+  }, [lesson, stepIndex]);
+
+  const speakNarration = useCallback((text, onDone) => {
+    if (!("speechSynthesis" in window)) return false;
+    speechCancelledRef.current = false;
+    const utterance = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
     const femaleVoice =
       voices.find((v) => /zira|samantha|victoria|karen|aria|jenny|natasha|susan|female/i.test(v.name) && /en/i.test(v.lang)) ||
@@ -145,19 +151,69 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
     utterance.pitch = 1.08;
     utterance.rate = 0.96;
     utterance.onend = () => {
+      if (speechCancelledRef.current) return;
       advanceTimerRef.current = window.setTimeout(() => {
-        if (stepIndex < lesson.steps.length - 1) setStepIndex((value) => value + 1);
-        else setPlaying(false);
+        if (!speechCancelledRef.current) onDone();
       }, 550);
     };
-    utterance.onerror = () => setPlaying(false);
+    utterance.onerror = (event) => {
+      if (speechCancelledRef.current || event?.error === "canceled" || event?.error === "interrupted") return;
+      setPlaying(false);
+    };
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!playing || !currentStep || loading) return undefined;
+    stepStartAtRef.current = Date.now();
+    const stepDurationMs = Math.max(3200, currentStep.narration.length * 48);
+
+    if (!voiceEnabledRef.current || !("speechSynthesis" in window)) {
+      advanceTimerRef.current = window.setTimeout(advanceFromStep, stepDurationMs);
+      return () => {
+        window.clearTimeout(advanceTimerRef.current);
+      };
+    }
+
+    speakNarration(currentStep.narration, advanceFromStep);
     return () => {
+      speechCancelledRef.current = true;
       window.clearTimeout(advanceTimerRef.current);
       window.speechSynthesis.cancel();
     };
-  }, [currentStep, lesson, loading, playing, stepIndex, voiceEnabled]);
+  }, [advanceFromStep, currentStep, lesson, loading, playing, speakNarration, stepIndex]);
+
+  const toggleVoice = () => {
+    const next = !voiceEnabledRef.current;
+    voiceEnabledRef.current = next;
+    setVoiceEnabled(next);
+
+    if (!playing || !currentStep || loading) return;
+
+    const elapsed = Math.max(0, Date.now() - stepStartAtRef.current);
+    const stepDurationMs = Math.max(3200, currentStep.narration.length * 48);
+    window.clearTimeout(advanceTimerRef.current);
+
+    if (!next) {
+      speechCancelledRef.current = true;
+      window.speechSynthesis?.cancel();
+      const remaining = Math.max(400, stepDurationMs - elapsed);
+      advanceTimerRef.current = window.setTimeout(advanceFromStep, remaining);
+      return;
+    }
+
+    const text = currentStep.narration || "";
+    const progress = Math.min(0.85, elapsed / stepDurationMs);
+    const rawIdx = Math.floor(text.length * progress);
+    const wordBoundary = rawIdx > 0 ? text.indexOf(" ", rawIdx) : 0;
+    const spokenSlice = wordBoundary > 0 ? text.slice(wordBoundary + 1) : text;
+    if (!speakNarration(spokenSlice || text, advanceFromStep)) {
+      const remaining = Math.max(400, stepDurationMs - elapsed);
+      advanceTimerRef.current = window.setTimeout(advanceFromStep, remaining);
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -182,6 +238,13 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
       if (stepIndex >= lesson.steps.length - 1) setStepIndex(0);
       setPlaying(true);
     }
+  };
+
+  const handleReplay = () => {
+    if (!lesson || loading) return;
+    window.speechSynthesis?.cancel();
+    setStepIndex(0);
+    setPlaying(true);
   };
 
   const startVoiceQuestion = () => {
@@ -245,11 +308,66 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
 
         <div className="tutor-controls">
           <div className="tutor-playback-controls">
-            <button type="button" className="tutor-control-button tutor-primary" onClick={togglePlayback} disabled={loading || !lesson}>
-              {playing ? "Pause" : stepIndex >= (lesson?.steps.length || 0) - 1 ? "Replay" : "Continue"}
+            <button
+              type="button"
+              className="tutor-control-button tutor-replay-btn"
+              onClick={handleReplay}
+              disabled={loading || !lesson}
+              aria-label="Replay lesson"
+              title="Replay lesson"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="1 4 1 10 7 10" />
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+              </svg>
             </button>
-            <button type="button" className="tutor-control-button" onClick={() => setVoiceEnabled((value) => !value)}>
-              {voiceEnabled ? "Voice on" : "Voice off"}
+            <button
+              type="button"
+              className="tutor-control-button tutor-primary tutor-play-btn"
+              onClick={togglePlayback}
+              disabled={loading || !lesson}
+              aria-label={playing ? "Pause" : "Resume"}
+              title={playing ? "Pause" : "Resume"}
+            >
+              <span className="tutor-btn-icon" aria-hidden="true">
+                {playing ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="6 4 20 12 6 20 6 4" />
+                  </svg>
+                )}
+              </span>
+              <span className="tutor-btn-label">
+                {playing ? "Pause" : stepIndex >= (lesson?.steps.length || 0) - 1 ? "Replay" : "Continue"}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="tutor-control-button tutor-voice-btn"
+              onClick={toggleVoice}
+              aria-label={voiceEnabled ? "Voice on, tap to mute" : "Voice off, tap to unmute"}
+              title={voiceEnabled ? "Voice on" : "Voice off"}
+            >
+              <span className="tutor-btn-icon" aria-hidden="true">
+                {voiceEnabled ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                  </svg>
+                )}
+              </span>
+              <span className="tutor-btn-label">{voiceEnabled ? "Voice on" : "Voice off"}</span>
             </button>
             <span className="tutor-step-count">{lesson ? `${Math.min(stepIndex + 1, lesson.steps.length)} / ${lesson.steps.length}` : "—"}</span>
           </div>
@@ -261,7 +379,26 @@ export default function LiveTutor({ documentId, documentName, onClose }) {
               maxLength={500}
               aria-label="Ask the tutor a question"
             />
-            {SpeechRecognition && <button className="tutor-mic-button" type="button" onClick={startVoiceQuestion} disabled={loading || listening} aria-label="Ask by voice" title="Ask by voice using your browser">{listening ? "Listening…" : "Mic"}</button>}
+            {SpeechRecognition && (
+              <button
+                className="tutor-mic-button"
+                type="button"
+                onClick={startVoiceQuestion}
+                disabled={loading || listening}
+                aria-label={listening ? "Listening" : "Ask by voice"}
+                title="Ask by voice using your browser"
+              >
+                <span className="tutor-btn-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="23" />
+                    <line x1="8" y1="23" x2="16" y2="23" />
+                  </svg>
+                </span>
+                <span className="tutor-btn-label">{listening ? "Listening…" : "Mic"}</span>
+              </button>
+            )}
             <button type="submit" disabled={loading || !question.trim()}>{loading ? "Thinking…" : "Ask"}</button>
           </form>
         </div>

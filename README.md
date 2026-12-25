@@ -28,8 +28,8 @@ SmartDocQ combines semantic vector retrieval, BM25 lexical search, and Reciproca
 | **Quiz Generation** — Automatic creation of multiple-choice, true/false, and short-answer questions from active document chunks, with strict option validation and partial-result support on timeouts. | **Token-Aware Chunking** — Heading-aware section tracing and token bounds packing with tiktoken. |
 | **Flashcard Creation** — Smart extraction of key concepts and definitions for effective learning and revision, with partial-result support if the request deadline is reached. | **Hybrid Retrieval** — Dense vector search + version-isolated BM25 lexical search combined with Reciprocal Rank Fusion (RRF, $k=60$). |
 | **Text Summarization** — Concise summaries of document content for quick comprehension. | **Spreadsheet-Aware Indexing** — Cell-level incremental sync updates affected semantic vectors and lexical indexes without full re-indexing. |
-| | **Atomic Shadow Indexing** — Versioned builds with compare-and-swap (CAS) activation and automated rollback. |
-| | **Index-State Bloom Filter** — Process-local Counting Bloom filter for non-authoritative fast negative rejection. |
+| **Live Tutor** — Interactive whiteboard lessons with step-by-step narration, voice synthesis (mute/unmute without losing step progress), and voice/text follow-up questions. | **Atomic Shadow Indexing** — Versioned builds with compare-and-swap (CAS) activation and automated rollback. |
+| **Mobile-First Workspace** — Touch-friendly slide-over document drawer, single-header mobile chat with `"⋯"` menu, full-screen portal preview with pinch/double-tap zoom, and responsive study modals. | **Index-State Bloom Filter** — Process-local Counting Bloom filter for non-authoritative fast negative rejection. |
 
 ### Security
 

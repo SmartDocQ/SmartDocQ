@@ -110,7 +110,11 @@ export default function useUploadHistory(showToast, setters) {
     }
   };
 
-  const selectHistoryItem = async (item) => {
+  const selectHistoryItem = async (item, options = {}) => {
+    const {
+      openPreview = typeof window !== "undefined" ? window.innerWidth > 768 : true,
+      skipStatusGate = false,
+    } = options;
     try {
       const selectionId = ++latestSelectionRef.current;
       const resolvedId = resolveDocId(item);
@@ -119,7 +123,7 @@ export default function useUploadHistory(showToast, setters) {
         return;
       }
 
-      if (item.processingStatus && item.processingStatus !== "done") {
+      if (!skipStatusGate && item.processingStatus && item.processingStatus !== "done") {
         const statusData = await getDocumentStatus(resolvedId);
         if (latestSelectionRef.current !== selectionId) return;
         const liveStatus = statusData?.processingStatus || item.processingStatus;
@@ -142,7 +146,7 @@ export default function useUploadHistory(showToast, setters) {
 
       setCurrentDoc(item);
       setUploaded(true);
-      setIsPreviewOpen(true);
+      setIsPreviewOpen(openPreview);
       selectFile({ name: item.name, type: "loading" });
 
       const isOriginallyWord =
@@ -201,17 +205,24 @@ export default function useUploadHistory(showToast, setters) {
 
       showToast?.(`Opened ${item.name || "document"}`, { type: "info" });
 
-      try {
-        const data = await fetchChatHistory(resolvedId);
-        if (latestSelectionRef.current !== selectionId) return;
-        setChat(Array.isArray(data.messages) ? data.messages : []);
-      } catch {
+      if (skipStatusGate && item.processingStatus && item.processingStatus !== "done") {
         setChat([]);
+      } else {
+        try {
+          const data = await fetchChatHistory(resolvedId);
+          if (latestSelectionRef.current !== selectionId) return;
+          setChat(Array.isArray(data.messages) ? data.messages : []);
+        } catch {
+          setChat([]);
+        }
       }
     } catch (err) {
       showToast?.(err.message, { type: "error" });
     }
   };
+
+  const previewHistoryItem = (item) =>
+    selectHistoryItem(item, { openPreview: true, skipStatusGate: true });
 
   return {
     history,
@@ -221,5 +232,6 @@ export default function useUploadHistory(showToast, setters) {
     renameHistoryItem,
     handlePinToggle,
     selectHistoryItem,
+    previewHistoryItem,
   };
 }

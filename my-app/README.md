@@ -13,6 +13,11 @@ React app created with Create React App and configured for deployment on Vercel.
 - **Async Indexing Status & Consent Gate**: Polls document indexing status after upload (and when opening unfinished history items) before opening Preview and Chat, with sensitive-data consent, retry, and 3-minute timeout handling.
 - **Client-Side Word Preview & Markdown Chat**: Renders `.docx` files client-side via `docx-preview` (with `.doc` download fallback) and formats AI replies with `react-markdown` + `remark-gfm`, container-query responsive layout, small-talk fast-path, and general-knowledge fallback controls.
 - **Partial Generation Feedback**: Quiz and Flashcards display a `partialNote` banner when backend generation reaches its shared deadline and returns partial results.
+- **Live Tutor**: Interactive whiteboard lessons with animated SVG diagrams, speech synthesis (with mute/unmute preserving step progress, replay, and pause/resume controls), and voice/text Q&A.
+- **Mobile Workspace & Gestures (`<= 768px`)**:
+  - Minimal single-screen mobile upload view and swipeable left-to-right Documents drawer (single-row items with pin, `"⋯"` menu for Preview/Rename/Delete, background scroll lock, and a bottom **New document** button).
+  - Single `56px` mobile chat header (sidebar toggle, document title, `"⋯"` menu for Live Tutor, Quiz, Flashcards, Download, Share, Delete) with scoped container scrolling and `100dvh` input layout without the site footer.
+  - Full-screen portal document preview (`document.body`, `100dvh`) with floating bottom zoom bar, two-finger pinch zoom, double-tap zoom, and orientation refit, plus mobile-adapted Quiz, Flashcard, and Live Tutor layouts.
 - **Chat Sharing and PDF Export**: Share read-only snapshots and export public chats directly as PDFs.
 - **Internationalization (i18next)**: Multi-language support out of the box.
 - **Accessible Modal Dialogs**: Integrated with `focus-trap-react` for WCAG accessibility.

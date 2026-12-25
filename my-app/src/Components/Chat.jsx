@@ -20,14 +20,16 @@ const TypingIndicator = () => (
   </div>
 );
 
-const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, isTyping, documentId, documentName }) => {
+const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, isTyping, documentId, documentName, onOpenHistory = null }) => {
   const { showToast } = useToast();
-  const chatEndRef = useRef(null);
+  const chatListRef = useRef(null);
   const textareaRef = useRef(null);
+  const mobileMenuRef = useRef(null);
   const [feedbackMap, setFeedbackMap] = useState({}); // { [messageKey]: 'up' | 'down' }
   const [showQuiz, setShowQuiz] = useState(false);
   const [showFlashcards, setShowFlashcards] = useState(false);
   const [showTutor, setShowTutor] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Sync feedbackMap from persisted ratings in chat
   useEffect(() => {
     const next = {};
@@ -58,9 +60,12 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
     }
   };
 
-  // Scroll to bottom whenever chat updates or typing status changes
+  // Scroll to bottom of chat container only (never scroll the outer page)
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const listEl = chatListRef.current;
+    if (listEl) {
+      listEl.scrollTo({ top: listEl.scrollHeight, behavior: "smooth" });
+    }
   }, [chat, isTyping]);
 
   // Auto-resize textarea
@@ -103,6 +108,87 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
     showToast("Chat cleared successfully", { type: "success" });
   };
 
+  const handleExportChat = async () => {
+    try {
+      if (!documentId) return;
+      const res = await fetch(apiUrl(`/api/chat/${documentId}/export.pdf`), {
+        credentials: 'include'
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({ message: 'Failed to export chat' }));
+        throw new Error(j.message || 'Failed to export chat');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Chat.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast(err.message || 'Export failed', { type: 'error' });
+    }
+  };
+
+  const handleMobileShare = async () => {
+    try {
+      if (!documentId) return;
+      if (!chat || chat.length === 0) {
+        showToast('Nothing to share yet', { type: 'warning' });
+        return;
+      }
+      const res = await apiFetch(`/api/share/chat/${documentId}`, {
+        method: 'POST',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.message || 'Failed to create share link');
+      const shareUrl = `${window.location.origin}/share/${json.shareId}`;
+      const title = (json.title || json.documentTitle || documentName || 'Shared Chat').toString().trim();
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title,
+            text: `${title} — Shared via SmartDocQ (expires in 24h)`,
+            url: shareUrl,
+          });
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Share link copied', { type: 'success' });
+    } catch (err) {
+      showToast(err?.message || 'Share failed', { type: 'error' });
+    }
+  };
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleOutside = (e) => {
+      if (mobileMenuRef.current && mobileMenuRef.current.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.mobile-chat-more-btn')) return;
+      setMobileMenuOpen(false);
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    const handleBack = () => setMobileMenuOpen(false);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('popstate', handleBack);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('popstate', handleBack);
+    };
+  }, [mobileMenuOpen]);
+
   // Feedback selection per assistant message
   const messageKeyFor = (msg, idx) => msg.id || `${msg.role}-${idx}`;
   const toggleFeedback = (key, idx, type) => {
@@ -127,6 +213,38 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
   return (
     <div className="chat-section">
       <div className="chat-header">
+        {onOpenHistory && (
+          <button
+            type="button"
+            className="mobile-chat-sidebar-btn"
+            onClick={onOpenHistory}
+            aria-label="Open documents sidebar"
+            title="Documents"
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+          </button>
+        )}
+        <span className="mobile-chat-filename" title={documentName || "Document"}>
+          {documentName || "Document"}
+        </span>
+        <button
+          type="button"
+          className="mobile-chat-more-btn"
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+          aria-label="Chat options"
+          aria-expanded={mobileMenuOpen}
+          aria-haspopup="menu"
+          title="More options"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="19" cy="12" r="2" />
+          </svg>
+        </button>
+
         <h2>Chat</h2>
         <div className="chat-actions">
           <button
@@ -156,29 +274,7 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
           </button>
           <button 
             className="export-chat-button" 
-            onClick={async () => {
-              try {
-                if (!documentId) return;
-                const res = await fetch(apiUrl(`/api/chat/${documentId}/export.pdf`), {
-                  credentials: 'include'
-                });
-                if (!res.ok) {
-                  const j = await res.json().catch(()=>({ message: 'Failed to export chat' }));
-                  throw new Error(j.message || 'Failed to export chat');
-                }
-                const blob = await res.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = 'Chat.pdf';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                window.URL.revokeObjectURL(url);
-              } catch (err) {
-                showToast(err.message || 'Export failed', { type: 'error' });
-              }
-            }}
+            onClick={handleExportChat}
             title="Export chat"
             disabled={chat.length === 0}
           >
@@ -203,7 +299,119 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
           </button>
         </div>
       </div>
-      <div className="chat-list-wrapper">
+
+      {mobileMenuOpen && (
+        <div ref={mobileMenuRef} className="mobile-chat-menu" role="menu">
+          <div className="mobile-chat-menu-group">Study</div>
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-chat-menu-item"
+            disabled={!documentId}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setShowTutor(true);
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>Live Tutor</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-chat-menu-item"
+            disabled={!documentId}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setShowQuiz(true);
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <span>Quiz</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-chat-menu-item"
+            disabled={!documentId}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setShowFlashcards(true);
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="6" width="16" height="14" rx="2" />
+              <path d="M6 2h14a2 2 0 0 1 2 2v12" />
+            </svg>
+            <span>Flashcards</span>
+          </button>
+
+          <div className="mobile-chat-menu-group">File</div>
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-chat-menu-item"
+            disabled={chat.length === 0}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              handleExportChat();
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Download chat</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-chat-menu-item"
+            disabled={!documentId || chat.length === 0}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              handleMobileShare();
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+            <span>Share chat</span>
+          </button>
+          <div className="mobile-chat-menu-divider" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="mobile-chat-menu-item danger"
+            disabled={chat.length === 0}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              handleClearChat();
+            }}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>Delete chat</span>
+          </button>
+        </div>
+      )}
+
+      <div className="chat-list-wrapper" ref={chatListRef}>
         {chat.length === 0 ? (
           <div className="chat-empty-state">
             <Lottie animationData={display} loop={true} style={{ height: 90}} />
@@ -290,7 +498,6 @@ const Chat = ({ chat, setChat, chatInput, setChatInput, sendMessage, clearChat, 
                 <TypingIndicator />
               </li>
             )}
-            <div ref={chatEndRef} /> {/* Scroll target */}
           </ul>
         )}
       </div>
